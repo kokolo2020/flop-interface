@@ -1,0 +1,39 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {dayStart,summarizeChannels,jobFlow,HOUR} from '../extras-data.mjs';
+test('Bangkok midnight resets at 17:00 UTC',()=>{
+ assert.equal(dayStart(Date.parse('2026-12-16T17:04Z')),Date.parse('2026-12-16T17:00Z'));
+ assert.equal(dayStart(Date.parse('2026-12-16T16:59Z')),Date.parse('2026-12-15T17:00Z'));
+});
+test('clock buckets separate opening and settlement, and omit the current partial hour',()=>{
+ const at=Date.parse('2026-12-16T14:20Z');
+ const row={channelId:'test',agent:'agent',status:'settled',observationHead:'finalized',openedAt:at-2*HOUR,openedBlock:100,minerPaid:'1000000000000000000',settlement:{timestamp:at-HOUR,blockNumber:101}};
+ const open={...row,status:'open',channelId:'open',openedAt:at-60000,settlement:undefined};
+ const notFinal={...row,observationHead:'best',channelId:'not-final'};
+ const j=summarizeChannels([row,open,notFinal],{at,block:120});
+ assert.equal(j.buckets.length,24);
+ assert.equal(j.buckets[22].opened,1);
+ assert.equal(j.buckets[23].paid,1);
+ assert.equal(j.buckets[23].opened,0);
+ assert.equal(j.windows[0].paid,0);
+ assert.equal(j.windows[1].avg,HOUR);
+ assert.equal(j.pairs.find(x=>x.id==='open').settled,null);
+ assert.equal(j.pairs.find(x=>x.id==='test').paid,1);
+ const broken=summarizeChannels([{...row,minerPaid:null}],{at,block:120});
+ assert.equal(broken.buckets[23].paid,null);
+ assert.equal(broken.windows[1].paid,null);
+});
+
+test('discard requires a finalized refund; old open is not declared blocked',()=>{
+ const at=Date.parse('2026-12-16T14:20Z');
+ const base={observationHead:'finalized',openedAt:at-2*HOUR,openedBlock:90};
+ const rows=[
+  {...base,channelId:'aged',status:'open'},
+  {...base,channelId:'refund',status:'timedout',paymentStatus:'REFUNDED',updatedAt:at-100, statusBlockNumber:99},
+  {...base,channelId:'unfinalized',status:'timedout',paymentStatus:'REFUNDED',updatedAt:at-100,statusBlockNumber:101},
+  {...base,channelId:'unknown',status:'timedout',paymentStatus:'LOCKED',updatedAt:at-100,statusBlockNumber:99}
+ ];
+ const jobs=jobFlow(rows,{at,block:100});
+ assert.deepEqual(jobs.map(j=>[j.id,j.state]),[['refund','Discarded'],['aged','Needs attention']]);
+ assert.equal(jobs[0].paid,null);
+});

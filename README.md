@@ -34,3 +34,28 @@ Deploy (or trigger a new deploy after saving the variables) and open the project
 - Voucher windows show net on-chain balance change, not confirmed mainnet entitlement. Gross settlement payments are not profit.
 - The page refreshes while visible. It does not submit transactions or change miner settings.
 
+
+## Expanded dashboard
+
+The read-only preview adds rolling rates and balance goals (100,000 free FLOP; 100,000, 250,000 and 500,000 vouchers), 24 completed Bangkok clock hours of paid FLOP and newly opened channels, the recent In/Out flow, settlement averages, efficiency, and optional comparisons and health.
+
+The rates reflect net wallet changes, while paid FLOP is gross settlement volume. The chart uses the latest validated paginated FLOPScan result; it cannot guarantee indexer freshness. The flow map is illustrative, not geolocation. A channel opening is not the same as the GPU starting inference.
+
+Optional comparisons: enter up to five public Testnet miner addresses in `PEER_MINERS` in `extras-data.mjs`. Comparisons run only on request; a failed or incomplete read stays unavailable.
+
+Optional public health card: add `public/status.json` and redeploy. Do not put secrets, hostnames or private log data in this file. Use an ISO 8601 timestamp with a timezone:
+
+```json
+{
+  "updated_at": "2026-12-16T21:30:00+07:00",
+  "ready": true,
+  "fenced": false,
+  "calibration_expires_block": 1550000,
+  "minutes_since_last_payout": 8,
+  "pending_close": 0,
+  "disk_percent": 72,
+  "da_failures_24h": 0
+}
+```
+
+The Netlify and Node setups serve the static module out of the box. If deploying as a Cloudflare Worker, attach `public/` as static assets at the same origin so that `/insights.mjs` and the optional `/status.json` can be served. Run `node --test test/*.mjs` for the regression tests.

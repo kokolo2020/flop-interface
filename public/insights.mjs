@@ -1,0 +1,231 @@
+const root=document.getElementById('flop-extras');
+const svgNS='http://www.w3.org/2000/svg';
+const H=3600000,G=100000,VOUCHER_GOALS=[100000,250000,500000],U='unavailable';
+const n=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const dt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const hh=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const num=v=>Number.isFinite(v)?n.format(v):U;
+const when=t=>Number.isFinite(t)&&Math.abs(t)<8.64e15?dt.format(t)+' ICT':U;
+const div=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a/b:null;
+const countdown=(current,rate,at,goal=G)=>{
+ if(!Number.isFinite(current))return U;
+ if(current>=goal)return 'Goal reached';
+ if(!(rate>0))return Number.isFinite(rate)?'No ETA at this rate':U;
+ const h=(goal-current)/rate;
+ return num(h)+' h · '+when(at+h*H);
+};
+const dur=v=>Number.isFinite(v)?num(v/60000)+' min':U;
+const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
+const add=(p,...xs)=>p.append(...xs);
+const style=el('style',`
+#flop-extras table{border-collapse:collapse;width:100%;font-size:.9rem}
+#flop-extras th,#flop-extras td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+#flop-extras th{color:var(--muted);font-weight:650}
+.fx-scroll{overflow-x:auto}.fx-deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
+.fx-deck progress{display:block;width:100%;accent-color:var(--mint);margin-top:7px}
+.fx-chart{width:100%;height:auto;display:block}.fx-chart text{fill:var(--muted);font:12px system-ui}
+.fx-chart .line{fill:none;stroke:var(--mint);stroke-width:2.5}.fx-chart .bar{fill:#4a92c3}
+.fx-chart .high{fill:#71dfff}.fx-chart .low{fill:#ffbd72}
+.fx-map{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 47%,#193b55,#0b1527 73%);border:1px solid var(--line);border-radius:14px;margin:10px 0}
+.fx-map svg{display:block;width:100%;min-height:145px}.fx-map path.land{fill:#25435a;stroke:#396078;stroke-width:1.4}
+.fx-map path.route{fill:none;stroke:#79ecff;stroke-width:2;stroke-dasharray:5 7;animation:fx-move 2s linear infinite}
+.fx-map path.out{stroke:var(--mint)}.fx-map text{fill:#f1f6ff;font:bold 15px system-ui;paint-order:stroke;stroke:#0b1020;stroke-width:4px}
+.fx-map circle{fill:#88fff0}@keyframes fx-move{to{stroke-dashoffset:-24}}
+@media(prefers-reduced-motion:reduce){.fx-map path.route{animation:none}}
+.fx-lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.fx-lanes strong{display:block;font-size:1.4rem}.fx-lanes .card{padding:10px}
+@media(max-width:650px){.fx-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fx-health{display:flex;gap:8px;flex-wrap:wrap}.fx-health span{border-radius:9px;border:1px solid var(--line);padding:6px 9px}
+.fx-green{color:var(--mint)}.fx-amber{color:#ffd794}.fx-red{color:#ff9696}
+.fx-cost{width:100px;padding:6px;margin:8px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:7px}
+@media(max-width:560px){#flop-extras th,#flop-extras td{padding:8px 5px;font-size:.8rem}}
+`);
+document.head.append(style);
+function section(title,source){
+ const s=el('section'), body=el('div',null,'panel');
+ add(s,el('h2',title),body,el('p',source,'small'));root.append(s);return {s,body};
+}
+const rates=section('Rates and goals','Source: Net free FLOP and voucher balance changes at finalized Testnet RPC blocks. Today starts at midnight Bangkok; projections assume the same rate continues.');
+const flow=section('Hourly activity and job flow','Source: Finalized channels indexed by FLOPScan. The chart uses 24 completed Bangkok clock hours; “In” means on-chain open, not arrival at the GPU.');
+const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
+const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
+const peers=section('Compare with other miners','Source: FLOPScan finalized per-miner channel payments; ratios compare gross paid FLOP over the same rolling window.');
+const health=section('Health lights','Source: Manually published status.json; calibration expiry uses the finalized Testnet block and an estimate of six seconds per block.');
+health.s.hidden=true;
+const peerButton=el('button','Load comparison'),peerBody=el('div',U,'small');peerButton.type='button';add(peers.body,peerButton,peerBody);
+const cost=el('input',null,'fx-cost');Object.assign(cost,{type:'number',min:'0',step:'any',inputMode:'decimal',placeholder:'USD/hour'});
+const costLabel=el('label','GPU cost (USD/hour, optional) '), efficientTable=el('div');costLabel.append(cost);add(efficiency.body,costLabel,efficientTable);
+try{cost.value=localStorage.getItem('flop-gpu-usd-per-hour')||'';}catch{}
+let latest=null;
+for(const x of [rates.body,flow.body,speed.body,efficientTable])x.textContent=U;
+function table(target,headers,rows){
+ const wrap=el('div',null,'fx-scroll'), t=el('table'), hd=el('thead'), hr=el('tr'), body=el('tbody');
+ for(const c of headers){const th=el('th',c);th.scope='col';hr.append(th);}
+ hd.append(hr);
+ for(const row of rows){const tr=el('tr');for(const c of row)tr.append(el('td',c));body.append(tr);}
+ add(t,hd,body);wrap.append(t);target.append(wrap);
+}
+const shorten=s=>typeof s==='string'&&s.length>14?s.slice(0,7)+'…'+s.slice(-5):U;
+function svg(name,attrs={},p,content){
+ const node=document.createElementNS(svgNS,name);
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+ if(content!=null)node.textContent=content;if(p)p.append(node);return node;
+}
+function spark(target, data, isHours=false){
+ const x=svg('svg',{viewBox:'0 0 720 200',class:'fx-chart',role:'img','aria-label':isHours?'Hourly FLOP paid and channels opened':'Average settlement duration by rolling window'});
+ const B=155,W=640,X=44, step=W/data.length;
+ const pm=Math.max(1,...data.map(d=>Number.isFinite(d.paid)?d.paid:0));
+ const lm=Math.max(1,...data.map(d=>Number.isFinite(d.line)?d.line:0));
+ const px=i=>X+(i+.5)*step, py=(v,m)=>B-110*v/m;
+ for(const k of [0,.5,1]){
+  svg('line',{x1:X,x2:X+W,y1:py(k,1),y2:py(k,1),stroke:'#30415c'},x);
+  if(isHours) svg('text',{x:X-5,y:py(k,1)+4,'text-anchor':'end'},x,num(k*pm));
+  svg('text',{x:X+W+4,y:py(k,1)+4},x,num(k*lm));
+ }
+ let prev=null;
+ data.forEach((d,i)=>{
+  if(Number.isFinite(d.paid)){
+   const rect=svg('rect',{x:px(i)-step*.34,y:py(d.paid,pm),width:step*.68,height:Math.max(1,B-py(d.paid,pm)),rx:2,class:'bar '+(d.mark||'')},x);
+   svg('title',{},rect,d.label+' ICT: '+num(d.paid)+' FLOP paid');
+  }
+  if(Number.isFinite(d.line)){
+   const coord=[px(i),py(d.line,lm)];
+   if(prev)svg('line',{x1:prev[0],y1:prev[1],x2:coord[0],y2:coord[1],class:'line'},x);
+   const dot=svg('circle',{cx:coord[0],cy:coord[1],r:3,fill:'#75edc1'},x);
+   svg('title',{},dot,d.label+': '+num(d.line)+(isHours?' channels opened':' minutes'));
+   prev=coord;
+  }else prev=null;
+  if(!isHours||i%4===0||i===data.length-1)svg('text',{x:px(i),y:177,'text-anchor':'middle'},x,d.label);
+ });
+ target.append(x);
+}
+function map(target){
+ const box=el('div',null,'fx-map');target.append(box);
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'img','aria-label':'Illustrative world map: public agent, miner, on-chain settlement. Paths do not imply actual locations.'},box);
+ const continents=['M38 49L64 29 112 25 139 35 170 30 194 48 176 61 156 66 149 91 131 91 117 107 97 97 91 80 64 74 58 63Z','M129 106L151 104 181 117 198 138 184 151 172 176 157 195 148 174 154 157 135 141Z','M185 38L194 16 222 13 230 29 215 49 199 54Z','M292 67L305 44 335 39 339 22 368 29 393 42 413 31 454 27 480 37 520 34 550 43 586 39 631 54 655 67 623 75 601 69 583 87 557 87 551 106 529 112 510 100 492 117 469 101 454 108 431 84 407 78 391 84 360 68 341 79 320 72Z','M325 80L351 76 377 90 402 95 395 121 379 133 367 165 348 155 337 132 326 118 310 105Z','M532 114L556 113 564 122 583 119 589 130 565 134 548 126Z','M558 161L585 148 619 150 635 167 618 183 580 181 560 175Z'];
+ for(const d of continents)svg('path',{d,class:'land'},m);
+ svg('path',{d:'M105 128 Q229 17 350 107',class:'route'},m);
+ svg('path',{d:'M350 107 Q488 17 615 120',class:'route out'},m);
+ for(const [cx,cy,label] of [[105,128,'IN · PUBLIC AGENT'],[350,107,'MINER'],[615,120,'OUT · SETTLED']]){
+  svg('circle',{cx,cy,r:5},m);svg('text',{x:cx,y:cy+22,'text-anchor':'middle'},m,label);
+ }
+}
+function showRates(j){
+ const p=rates.body;p.replaceChildren();const w=j?.wallet;
+ if(!w){p.textContent=U;return;}
+ const deck=el('div',null,'fx-deck');p.append(deck);
+ for(const [label,value,goal] of [['Free test FLOP',w.free,G], ...VOUCHER_GOALS.map(goal=>['Miner vouchers',w.vouchers,goal])]){
+  const d=el('div',null,'card'), bar=el('progress');bar.max=goal;bar.value=Math.min(goal,Math.max(0,value));bar.setAttribute('aria-label',label+' goal '+num(goal));
+  add(d,el('strong',label),el('p',num(value)+' / '+num(goal),'small'),bar);deck.append(d);
+ }
+ const windows=w.windows.slice(0,3);
+ table(p,['Window','FLOP / h','100k FLOP ETA','Vouchers / h'],windows.map(x=>{
+  const f=div(x.free,x.hours),v=div(x.vouchers,x.hours);
+  return [x.key,num(f),countdown(w.free,f,j.at),num(v)];
+ }));
+ p.append(el('h3','Estimated time to voucher goals'));
+ table(p,['Rate window',...VOUCHER_GOALS.map(goal=>(goal/1000)+'k vouchers')],windows.map(x=>[
+  x.key,...VOUCHER_GOALS.map(goal=>countdown(w.vouchers,div(x.vouchers,x.hours),j.at,goal))
+ ]));
+ p.append(el('p','Finalized through '+when(j.at),'small'));
+}
+let flowSnapshot=null;
+const lanes=['Incoming','Completed','Discarded','Needs attention'];
+let flowCurrent;
+function drawFlowRows(target,snapshot){
+ if(!target)return;
+ target.replaceChildren();
+ if(!snapshot){target.textContent=U;return;}
+ const {rows,fetchedAt}=snapshot, deck=el('div',null,'fx-lanes');target.append(deck);
+ for(const [i,label] of lanes.entries()){
+  const card=el('div',null,'card');
+  add(card,el('strong',String(rows.filter(x=>x.state===label).length),['','fx-green','fx-red','fx-amber'][i]),el('span',label,'label'));deck.append(card);
+ }
+ target.append(el('p','From the latest indexed page · '+when(fetchedAt)+' · Discarded = timed out and refunded; Needs attention = open over 1h, not proven blocked.','small'));
+ if(rows.length)table(target,['Channel / agent','State','In · opened','Out · closed','FLOP paid'],rows.slice(0,14).map(x=>[
+   shorten(x.id)+' / '+shorten(x.agent),x.state,when(x.opened),x.ended?when(x.ended):'Still open',
+   x.state==='Completed'?num(x.paid):'—'
+ ]));else target.append(el('p','No finalized channels on this page.','small'));
+}
+function showFlow(j){
+ const p=flow.body;p.replaceChildren();map(p);
+ p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
+ p.append(el('h3','Recent job flow'));
+ flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
+ const c=j?.channels;p.append(el('h3','Last 24 completed hours'));
+ if(!c){p.append(el('p',U,'warn'));return;}
+ const bs=c.buckets, complete=bs.every(x=>Number.isFinite(x.paid));
+ const high=complete?bs.reduce((a,b)=>b.paid>a.paid?b:a):null;
+ const low=complete?bs.reduce((a,b)=>b.paid<a.paid?b:a):null;
+ const same=high&&high.paid===low.paid;
+ spark(p,bs.map(b=>({paid:b.paid,line:b.opened,label:hh.format(b.from),mark:same?'':b===high?'high':b===low?'low':''})),true);
+ add(p,el('p','Bars: FLOP paid (left axis) · Line: channels opened (right axis)','small'),
+  el('p',complete?'Best: '+when(high.from)+' · '+num(high.paid)+' FLOP | Slowest: '+when(low.from)+' · '+num(low.paid)+' FLOP'+(same?' (tied)':'')+' | Average: '+num(bs.reduce((a,b)=>a+b.paid,0)/24)+' FLOP/h':'Hourly payout summary: '+U,'small'),
+  el('p','Explorer fetched '+when(c.fetchedAt)+' · Chain cutoff '+when(j.at)+' (indexer may lag)','small'));
+}
+function showSpeed(j){
+ const p=speed.body;p.replaceChildren();
+ if(!j?.channels){p.textContent=U;return;}
+ const ws=j.channels.windows;
+ spark(p,ws.map(x=>({label:x.h+'h',line:div(x.avg,60000)})));
+ table(p,['Window','Average settlement time','Timed settlements'],ws.map(x=>[x.h+'h',dur(x.avg),Number.isFinite(x.count)?x.timed+' / '+x.count:U]));
+}
+function showEfficiency(j){
+ const p=efficientTable;p.replaceChildren();
+ const c=j?.channels,b=j?.wallet;
+ table(p,['Window','FLOP / settled job','Net vouchers / paid FLOP','Paid FLOP / USD'],[1,6,24].map(h=>{
+  const x=c?.windows.find(w=>w.h===h), v=b?.windows.find(w=>w.key===h+'h');
+  return [h+'h',num(div(x?.paid,x?.count)),num(div(v?.vouchers,x?.paid)),cost.value.trim()&&Number(cost.value)>0?num(div(x?.paid,h*Number(cost.value))):'Set GPU cost'];
+ }));
+}
+cost.oninput=()=>{try{localStorage.setItem('flop-gpu-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
+const statusDate=v=>typeof v==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(v)?Date.parse(v):NaN;
+function renderStatus(s,block){
+ const p=health.body;p.replaceChildren();const lights=el('div',null,'fx-health');p.append(lights);
+ const badge=(label,value,tone='')=>lights.append(el('span',label+': '+value,tone?'fx-'+tone:''));
+ const age=(Date.now()-statusDate(s.updated_at))/60000;
+ const cal=Number.isSafeInteger(s.calibration_expires_block)&&Number.isSafeInteger(block)?(s.calibration_expires_block-block)*6/86400:null;
+ const metric=(k,max=Infinity)=>typeof s[k]==='number'&&Number.isFinite(s[k])&&s[k]>=0&&s[k]<=max?s[k]:null;
+ const delay=metric('minutes_since_last_payout'),disk=metric('disk_percent',100);
+ badge('Ready',typeof s.ready==='boolean'?(s.ready?'Yes':'No'):U,typeof s.ready==='boolean'?(s.ready?'green':'red'):'');
+ badge('Not fenced',typeof s.fenced==='boolean'?(s.fenced?'No':'Yes'):U,typeof s.fenced==='boolean'?(s.fenced?'red':'green'):'');
+ badge('Calibration',cal===null?U:cal<=0?'Expired':num(cal)+' days',cal===null?'':cal<1?'red':cal<3?'amber':'green');
+ badge('Last payout',delay===null?U:num(delay)+' min ago',delay===null?'':delay>60?'red':delay>30?'amber':'green');
+ badge('Disk',disk===null?U:num(disk)+'%',disk===null?'':disk>85?'amber':'green');
+ badge('Pending close',num(metric('pending_close')));badge('DA failures (24h)',num(metric('da_failures_24h')));
+ p.append(el('p',Number.isFinite(age)&&age>=0?'Data is '+Math.floor(age)+' minutes old · '+when(statusDate(s.updated_at)):'Snapshot age: '+U,age>45?'fx-red small':'small'));
+}
+function apply(j){latest=j;showRates(j);showFlow(j);showSpeed(j);showEfficiency(j);}
+async function read(path){return fetch(path,{cache:'no-store',signal:AbortSignal.timeout(55000)});}
+let busy=false, statusSeen=false;
+async function refresh(){
+ if(document.hidden||busy)return;
+ busy=true;
+ await Promise.allSettled([
+  (async()=>{try{const r=await read('/api/insights');if(!r.ok)throw Error();apply(await r.json());}catch{apply(null);}})(),
+  (async()=>{try{
+   const r=await read('/status.json');
+   if(r.status===404){statusSeen=false;health.s.hidden=true;return null;}
+   if(!r.ok)throw Error();
+   statusSeen=true;health.s.hidden=false;
+   const s=await r.json();if(!s||typeof s!=='object'||Array.isArray(s))throw Error();
+   return s;
+  }catch{if(statusSeen)health.body.textContent=U;return null;}})()
+ ]).then(([,status])=>{if(status.value)renderStatus(status.value,latest?.block);});
+ busy=false;
+}
+peerButton.onclick=async()=>{
+ if(document.hidden)return;
+ peerButton.disabled=true;peerBody.textContent='Loading public comparison…';
+ try{const r=await read('/api/peer-miners');if(!r.ok)throw Error();const j=await r.json();peerBody.replaceChildren();
+  if(!j.rows.length)peerBody.textContent='Unavailable until public miner addresses are configured.';
+  else {table(peerBody,['Miner','Paid 1h','Ratio 1h','Paid 6h','Ratio 6h'],j.rows.map(x=>[x.address,num(x.paid[0]),x.ratio[0]===null?U:num(x.ratio[0])+'×',num(x.paid[1]),x.ratio[1]===null?U:num(x.ratio[1])+'×']));peerBody.append(el('p','Cutoff: '+when(j.at),'small'));}
+ }catch{peerBody.textContent=U;}finally{peerButton.disabled=false;}
+};
+let flowBusy=false;
+async function refreshFlow(){
+ if(document.hidden||flowBusy)return;flowBusy=true;
+ try{const r=await read('/api/job-flow');if(!r.ok)throw Error();flowSnapshot=await r.json();}catch{flowSnapshot=null;}
+ finally{drawFlowRows(flowCurrent,flowSnapshot);flowBusy=false;}
+}
+if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
+else {showFlow(null);refresh();refreshFlow();addEventListener('flop-refresh',()=>{refresh();refreshFlow();});setInterval(refresh,180000);setInterval(refreshFlow,45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();}});}
