@@ -37,9 +37,9 @@ Deploy (or trigger a new deploy after saving the variables) and open the project
 
 ## Expanded dashboard
 
-The read-only preview adds rolling rates and balance goals (100,000 free FLOP; 100,000, 250,000 and 500,000 vouchers), 24 completed Bangkok clock hours of paid FLOP and newly opened channels, the recent In/Out flow, settlement averages, efficiency, and optional comparisons and health.
+The read-only preview adds 24 completed Bangkok clock hours of paid FLOP and newly opened channels, the recent In/Out flow, settlement averages, efficiency, and optional comparisons and health.
 
-The rates reflect net wallet changes, while paid FLOP is gross settlement volume. The chart uses the latest validated paginated FLOPScan result; it cannot guarantee indexer freshness. The flow map is illustrative, not geolocation. A channel opening is not the same as the GPU starting inference.
+The efficiency section distinguishes net voucher balance changes from gross FLOP settlement volume. The chart uses the latest validated paginated FLOPScan result; it cannot guarantee indexer freshness. The flow map is illustrative, not geolocation. A channel opening is not the same as the GPU starting inference.
 
 Optional comparisons: enter up to five public Testnet miner addresses in `PEER_MINERS` in `extras-data.mjs`. Comparisons run only on request; a failed or incomplete read stays unavailable.
 

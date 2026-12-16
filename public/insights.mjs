@@ -1,19 +1,12 @@
 const root=document.getElementById('flop-extras');
 const svgNS='http://www.w3.org/2000/svg';
-const H=3600000,G=100000,VOUCHER_GOALS=[100000,250000,500000],U='unavailable';
+const H=3600000,U='unavailable';
 const n=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const dt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const hh=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const num=v=>Number.isFinite(v)?n.format(v):U;
 const when=t=>Number.isFinite(t)&&Math.abs(t)<8.64e15?dt.format(t)+' ICT':U;
 const div=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a/b:null;
-const countdown=(current,rate,at,goal=G)=>{
- if(!Number.isFinite(current))return U;
- if(current>=goal)return 'Goal reached';
- if(!(rate>0))return Number.isFinite(rate)?'No ETA at this rate':U;
- const h=(goal-current)/rate;
- return num(h)+' h · '+when(at+h*H);
-};
 const dur=v=>Number.isFinite(v)?num(v/60000)+' min':U;
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const add=(p,...xs)=>p.append(...xs);
@@ -22,7 +15,6 @@ const style=el('style',`
 #flop-extras th,#flop-extras td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 #flop-extras th{color:var(--muted);font-weight:650}
 .fx-scroll{overflow-x:auto}.fx-deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
-.fx-deck progress{display:block;width:100%;accent-color:var(--mint);margin-top:7px}
 .fx-chart{width:100%;height:auto;display:block}.fx-chart text{fill:var(--muted);font:12px system-ui}
 .fx-chart .line{fill:none;stroke:var(--mint);stroke-width:2.5}.fx-chart .bar{fill:#4a92c3}
 .fx-chart .high{fill:#71dfff}.fx-chart .low{fill:#ffbd72}
@@ -44,7 +36,6 @@ function section(title,source){
  const s=el('section'), body=el('div',null,'panel');
  add(s,el('h2',title),body,el('p',source,'small'));root.append(s);return {s,body};
 }
-const rates=section('Rates and goals','Source: Net free FLOP and voucher balance changes at finalized Testnet RPC blocks. Today starts at midnight Bangkok; projections assume the same rate continues.');
 const flow=section('Hourly activity and job flow','Source: Finalized channels indexed by FLOPScan. The chart uses 24 completed Bangkok clock hours; “In” means on-chain open, not arrival at the GPU.');
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
 const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
@@ -58,7 +49,7 @@ const cost=el('input',null,'fx-cost');Object.assign(cost,{type:'number',min:'0',
 const costLabel=el('label','GPU cost (USD/hour, optional) '), efficientTable=el('div');costLabel.append(cost);add(efficiency.body,costLabel,efficientTable);
 try{cost.value=localStorage.getItem('flop-gpu-usd-per-hour')||'';}catch{}
 let latest=null;
-for(const x of [rates.body,flow.body,speed.body,efficientTable])x.textContent=U;
+for(const x of [flow.body,speed.body,efficientTable])x.textContent=U;
 function table(target,headers,rows){
  const wrap=el('div',null,'fx-scroll'), t=el('table'), hd=el('thead'), hr=el('tr'), body=el('tbody');
  for(const c of headers){const th=el('th',c);th.scope='col';hr.append(th);}
@@ -111,25 +102,6 @@ function map(target){
   svg('circle',{cx,cy,r:5},m);svg('text',{x:cx,y:cy+22,'text-anchor':'middle'},m,label);
  }
  return box;
-}
-function showRates(j){
- const p=rates.body;p.replaceChildren();const w=j?.wallet;
- if(!w){p.textContent=U;return;}
- const deck=el('div',null,'fx-deck');p.append(deck);
- for(const [label,value,goal] of [['Free test FLOP',w.free,G], ...VOUCHER_GOALS.map(goal=>['Miner vouchers',w.vouchers,goal])]){
-  const d=el('div',null,'card'), bar=el('progress');bar.max=goal;bar.value=Math.min(goal,Math.max(0,value));bar.setAttribute('aria-label',label+' goal '+num(goal));
-  add(d,el('strong',label),el('p',num(value)+' / '+num(goal),'small'),bar);deck.append(d);
- }
- const windows=w.windows.slice(0,3);
- table(p,['Window','FLOP / h','100k FLOP ETA','Vouchers / h'],windows.map(x=>{
-  const f=div(x.free,x.hours),v=div(x.vouchers,x.hours);
-  return [x.key,num(f),countdown(w.free,f,j.at),num(v)];
- }));
- p.append(el('h3','Estimated time to voucher goals'));
- table(p,['Rate window',...VOUCHER_GOALS.map(goal=>(goal/1000)+'k vouchers')],windows.map(x=>[
-  x.key,...VOUCHER_GOALS.map(goal=>countdown(w.vouchers,div(x.vouchers,x.hours),j.at,goal))
- ]));
- p.append(el('p','Finalized through '+when(j.at),'small'));
 }
 let flowSnapshot=null;
 const lanes=['Incoming','Completed','Discarded','Needs attention'];
@@ -278,7 +250,7 @@ function renderStatus(s,block){
  badge('Pending close',num(metric('pending_close')));badge('DA failures (24h)',num(metric('da_failures_24h')));
  p.append(el('p',Number.isFinite(age)&&age>=0?'Data is '+Math.floor(age)+' minutes old · '+when(statusDate(s.updated_at)):'Snapshot age: '+U,age>45?'fx-red small':'small'));
 }
-function apply(j){latest=j;showRates(j);showFlow(j);showSpeed(j);showEfficiency(j);}
+function apply(j){latest=j;showFlow(j);showSpeed(j);showEfficiency(j);}
 async function read(path){return fetch(path,{cache:'no-store',signal:AbortSignal.timeout(55000)});}
 let busy=false, statusSeen=false;
 async function refresh(){
