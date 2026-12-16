@@ -24,3 +24,50 @@ test('dashboard APIs still reject write requests', async () => {
   const r = await createDashboardHandler(env)(new Request(base+'/api/balances',{method:'POST'}));
   assert.equal(r.status, 405);
 });
+
+test('dashboard renders all four rolling windows from the API window configuration', async () => {
+  const r = await createDashboardHandler(env)(new Request(base));
+  assert.match(await r.text(), /for\(const h of \[1,6,12,20\]\)/);
+});
+
+test('last hour uses finalized settlement and voucher cutoffs without changing longer windows', async t => {
+  const hour = 3_600_000;
+  const anchorBlock = 150_000;
+  const at = Date.UTC(2026, 11, 16, 12);
+  const hash = n=>'0x'+n.toString(16).padStart(64,'0');
+  const le = (n,len)=> '0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
+  const mint = 10n**18n;
+  const settled = [
+    {ago: 30*60_000, paid: 5n, block: anchorBlock-900},
+    {ago: hour, paid: 7n, block: anchorBlock-1800},
+    {ago: 7*hour, paid: 9n, block: anchorBlock-12600},
+    {ago: -2000, paid: 99n, block: anchorBlock+1},
+  ].map(({ago,paid,block},i)=>({
+    miner:env.FLOP_MINER_ADDRESS,status:'settled',channelId:hash(i+1),
+    observationHead:'finalized',openedAt:at-ago-60_000,minerPaid:String(paid*mint),
+    settlement:{timestamp:at-ago,blockNumber:block}
+  }));
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    if(new URL(url).hostname==='testnet.flopscan.io'){
+      return Response.json({data:settled,pagination:{offset:0,total:4,limit:100}});
+    }
+    return Response.json(JSON.parse(init.body).map(({id,method,params})=>{
+      const block = Number(BigInt(params.at(-1) ?? 0));
+      let result;
+      if(method==='chain_getFinalizedHead')result=hash(anchorBlock);
+      if(method==='chain_getBlockHash')result=block===0?'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800':hash(block);
+      if(method==='chain_getHeader')result={number:'0x'+block.toString(16)};
+      if(method==='state_getStorage')result=params[0].startsWith('0xf0c365')?le(at+(block-anchorBlock)*2000,8):le(BigInt(block)*mint,16);
+      return {id,result};
+    }));
+  });
+  const get = path=>createDashboardHandler(env)(new Request(base+path)).then(async r=>{
+    assert.equal(r.status,200);
+    return r.json();
+  });
+  const [rewards,vouchers] = await Promise.all([get('/api/rewards'),get('/api/voucher-windows')]);
+  assert.equal(rewards.complete,true);
+  assert.deepEqual(rewards.windows.map(({h,count,paid})=>[h,count,paid]),[[1,1,5],[6,2,12],[12,3,21],[20,3,21]]);
+  assert.equal(rewards.windows[0].avgSettlementMs,60_000);
+  assert.deepEqual(vouchers.windows.map(({h,delta})=>[h,delta]),[[1,1800],[6,10800],[12,21600],[20,36000]]);
+});

@@ -1,6 +1,6 @@
 # FLOP Miner Monitor
 
-Read-only FLOP Testnet dashboard: open and settled jobs, free test FLOP and miner inference vouchers, and 6-, 12-, and 20-hour payment, voucher-change and average settlement views. All data comes from public Testnet RPC and FLOPScan; there are no signing keys or miner credentials in this repository.
+Read-only FLOP Testnet dashboard: open and settled jobs, free test FLOP and miner inference vouchers, and 1-, 6-, 12-, and 20-hour payment, voucher-change and average settlement views. All data comes from public Testnet RPC and FLOPScan; there are no signing keys or miner credentials in this repository.
 
 ## Run on your computer
 
@@ -33,3 +33,4 @@ Deploy (or trigger a new deploy after saving the variables) and open the project
 - Average settlement time starts at on-chain open and ends at finalized settlement. Unsettled jobs are excluded.
 - Voucher windows show net on-chain balance change, not confirmed mainnet entitlement. Gross settlement payments are not profit.
 - The page refreshes while visible. It does not submit transactions or change miner settings.
+
