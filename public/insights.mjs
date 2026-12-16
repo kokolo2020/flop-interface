@@ -28,13 +28,13 @@ const style=el('style',`
 .fx-chart .high{fill:#71dfff}.fx-chart .low{fill:#ffbd72}
 .fx-map{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 47%,#193b55,#0b1527 73%);border:1px solid var(--line);border-radius:14px;margin:10px 0}
 .fx-map svg{display:block;width:100%;min-height:145px}.fx-map path.land{fill:#25435a;stroke:#396078;stroke-width:1.4}
-.fx-map path.route{fill:none;stroke:#79ecff;stroke-width:2;stroke-dasharray:5 7;animation:fx-move 2s linear infinite}
-.fx-map path.out{stroke:var(--mint)}.fx-map text{fill:#f1f6ff;font:bold 15px system-ui;paint-order:stroke;stroke:#0b1020;stroke-width:4px}
+.fx-map path.route{fill:none;stroke:#79ecff;stroke-width:2;stroke-dasharray:5 7;animation:none}
+.fx-map path.out{stroke:var(--mint)}.fx-map.incoming-pulse path:not(.out),.fx-map.outgoing-pulse path.out{animation:fx-move .65s linear 4;stroke-width:4}.fx-map text{fill:#f1f6ff;font:bold 15px system-ui;paint-order:stroke;stroke:#0b1020;stroke-width:4px}
 .fx-map circle{fill:#88fff0}@keyframes fx-move{to{stroke-dashoffset:-24}}
 @media(prefers-reduced-motion:reduce){.fx-map path.route{animation:none}}
-.fx-lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.fx-lanes strong{display:block;font-size:1.4rem}.fx-lanes .card{padding:10px}
+.fx-lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.fx-lanes button{text-align:left}.fx-lanes button[aria-pressed=true]{border-color:var(--cyan);background:#203953;color:var(--text)}.fx-lanes strong{display:block;font-size:1.4rem}.fx-lanes .card{padding:10px}
 @media(max-width:650px){.fx-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.fx-health{display:flex;gap:8px;flex-wrap:wrap}.fx-health span{border-radius:9px;border:1px solid var(--line);padding:6px 9px}
+.fx-flow-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.fx-flow-head button{padding:4px 10px}.fx-wallet{overflow-wrap:anywhere;font: .84rem ui-monospace, monospace}.fx-wallet summary{cursor:pointer;color:var(--cyan)}.fx-recent{min-height:24px}.fx-recent strong{color:var(--mint)}.fx-highlight td{background:#20374a}.fx-health{display:flex;gap:8px;flex-wrap:wrap}.fx-health span{border-radius:9px;border:1px solid var(--line);padding:6px 9px}
 .fx-green{color:var(--mint)}.fx-amber{color:#ffd794}.fx-red{color:#ff9696}
 .fx-cost{width:100px;padding:6px;margin:8px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:7px}
 @media(max-width:560px){#flop-extras th,#flop-extras td{padding:8px 5px;font-size:.8rem}}
@@ -61,7 +61,7 @@ function table(target,headers,rows){
  const wrap=el('div',null,'fx-scroll'), t=el('table'), hd=el('thead'), hr=el('tr'), body=el('tbody');
  for(const c of headers){const th=el('th',c);th.scope='col';hr.append(th);}
  hd.append(hr);
- for(const row of rows){const tr=el('tr');for(const c of row)tr.append(el('td',c));body.append(tr);}
+ for(const row of rows){const tr=el('tr');for(const c of row){const td=el('td');if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td);}body.append(tr);}
  add(t,hd,body);wrap.append(t);target.append(wrap);
 }
 const shorten=s=>typeof s==='string'&&s.length>14?s.slice(0,7)+'…'+s.slice(-5):U;
@@ -108,6 +108,7 @@ function map(target){
  for(const [cx,cy,label] of [[105,128,'IN · PUBLIC AGENT'],[350,107,'MINER'],[615,120,'OUT · SETTLED']]){
   svg('circle',{cx,cy,r:5},m);svg('text',{x:cx,y:cy+22,'text-anchor':'middle'},m,label);
  }
+ return box;
 }
 function showRates(j){
  const p=rates.body;p.replaceChildren();const w=j?.wallet;
@@ -130,24 +131,69 @@ function showRates(j){
 }
 let flowSnapshot=null;
 const lanes=['Incoming','Completed','Discarded','Needs attention'];
-let flowCurrent;
+let flowCurrent, flowMap, flowFilter=null, tracked=new Map(), trackingStarted=false, observedChanges=[], pulseTimer;
+const FLOW_MS=20000;
+function observeFlow(rows){
+ const changes=[];
+ for(const r of rows){
+  const before=tracked.get(r.id);
+  if(trackingStarted&& ((!before&&r.state==='Incoming') || (before&&before!==r.state)))changes.push(r);
+  tracked.delete(r.id);tracked.set(r.id,r.state);
+ }
+ while(tracked.size>1000)tracked.delete(tracked.keys().next().value);
+ trackingStarted=true;
+ return changes;
+}
+function pulseFlow(){
+ if(!flowMap||!observedChanges.length)return;
+ clearTimeout(pulseTimer);
+ flowMap.classList.remove('incoming-pulse','outgoing-pulse');
+ if(observedChanges.some(r=>r.state==='Incoming'))flowMap.classList.add('incoming-pulse');
+ if(observedChanges.some(r=>r.state==='Completed'||r.state==='Discarded'))flowMap.classList.add('outgoing-pulse');
+ pulseTimer=setTimeout(()=>flowMap?.classList.remove('incoming-pulse','outgoing-pulse'),2700);
+}
+function sourceWallet(s){
+ if(typeof s!=='string'||!s)return el('span',U);
+ const d=el('details');d.className='fx-wallet';
+ add(d,el('summary',shorten(s)),el('div',s));return d;
+}
+
 function drawFlowRows(target,snapshot){
  if(!target)return;
+ const expanded=new Set([...target.querySelectorAll('details[open]')].map(d=>d.dataset.channel));
  target.replaceChildren();
- if(!snapshot){target.textContent=U;return;}
+ const banner=el('div',null,'fx-flow-head'), check=el('button','Check now');
+ check.type='button';check.onclick=refreshFlow;
+ add(banner,el('strong',snapshot?'Live indexed activity':'Job feed unavailable',snapshot?'tone':'warn'),check);
+ target.append(banner);
+ if(!snapshot)return;
  const {rows,fetchedAt}=snapshot, deck=el('div',null,'fx-lanes');target.append(deck);
  for(const [i,label] of lanes.entries()){
-  const card=el('div',null,'card');
+  const card=el('button',null,'card');card.type='button';card.setAttribute('aria-pressed',String(flowFilter===label));
+  card.onclick=()=>{flowFilter=flowFilter===label?null:label;drawFlowRows(target,snapshot);target.querySelectorAll('.fx-lanes button')[i]?.focus();};
   add(card,el('strong',String(rows.filter(x=>x.state===label).length),['','fx-green','fx-red','fx-amber'][i]),el('span',label,'label'));deck.append(card);
  }
- target.append(el('p','From the latest indexed page · '+when(fetchedAt)+' · Discarded = timed out and refunded; Needs attention = open over 1h, not proven blocked.','small'));
- if(rows.length)table(target,['Channel / agent','State','In · opened','Out · closed','FLOP paid'],rows.slice(0,14).map(x=>[
-   shorten(x.id)+' / '+shorten(x.agent),x.state,when(x.opened),x.ended?when(x.ended):'Still open',
-   x.state==='Completed'?num(x.paid):'—'
- ]));else target.append(el('p','No finalized channels on this page.','small'));
+ const activity=el('p',null,'small fx-recent');activity.setAttribute('role','status');
+ if(observedChanges.length){
+  const counts=lanes.map(x=>[x,observedChanges.filter(r=>r.state===x).length]).filter(([,n])=>n);
+  activity.append(el('strong','Just updated: '+counts.map(([k,v])=>v+' '+k.toLowerCase()).join(' · ')));
+ }else activity.textContent='Watching for newly indexed jobs and status changes…';
+ add(target,activity,el('p','Checks every 20 seconds while visible · Explorer fetched '+when(fetchedAt)+' · The indexer can lag.', 'small'));
+ const visible=(flowFilter?rows.filter(x=>x.state===flowFilter):rows).slice(0,14);
+ if(visible.length){
+  const changed=new Set(observedChanges.map(r=>r.id));
+  table(target,['Channel','From · agent wallet','State','In · opened','Out · closed','FLOP paid'],visible.map(x=>{
+   const wallet=sourceWallet(x.agent);wallet.dataset.channel=x.id;
+   if(expanded.has(x.id)&&wallet.tagName==='DETAILS')wallet.open=true;
+   const state=el('span',x.state+(changed.has(x.id)?' · Updated':''));
+   return [shorten(x.id),wallet,state,when(x.opened),x.ended?when(x.ended):'Still open',x.state==='Completed'?num(x.paid):'—'];
+  }));
+  [...target.querySelectorAll('tbody tr')].forEach((tr,i)=>{if(changed.has(visible[i].id))tr.classList.add('fx-highlight');});
+ }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
+ target.append(el('p','Discarded = timed out and refunded. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function showFlow(j){
- const p=flow.body;p.replaceChildren();map(p);
+ const p=flow.body;p.replaceChildren();flowMap=map(p);
  p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
  p.append(el('h3','Recent job flow'));
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
@@ -224,8 +270,8 @@ peerButton.onclick=async()=>{
 let flowBusy=false;
 async function refreshFlow(){
  if(document.hidden||flowBusy)return;flowBusy=true;
- try{const r=await read('/api/job-flow');if(!r.ok)throw Error();flowSnapshot=await r.json();}catch{flowSnapshot=null;}
- finally{drawFlowRows(flowCurrent,flowSnapshot);flowBusy=false;}
+ try{const r=await read('/api/job-flow');if(!r.ok)throw Error();const next=await r.json();if(!Array.isArray(next.rows))throw Error();if(next.fetchedAt!==flowSnapshot?.fetchedAt)observedChanges=observeFlow(next.rows);flowSnapshot=next;}catch{flowSnapshot=null;observedChanges=[];}
+ finally{drawFlowRows(flowCurrent,flowSnapshot);pulseFlow();flowBusy=false;}
 }
 if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
-else {showFlow(null);refresh();refreshFlow();addEventListener('flop-refresh',()=>{refresh();refreshFlow();});setInterval(refresh,180000);setInterval(refreshFlow,45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();}});}
+else {showFlow(null);refresh();refreshFlow();addEventListener('flop-refresh',()=>{refresh();refreshFlow();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();}});}

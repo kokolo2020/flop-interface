@@ -119,7 +119,7 @@ const response=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Con
 return {async fetch(request){const u=new URL(request.url);if(request.method!=='GET')return new Response('Method Not Allowed',{status:405});
  try{switch(u.pathname){case '/':return new Response(HTML.replace('__WALLET_BADGE__',ADDRESS.slice(0,8)+'…'+ADDRESS.slice(-4)).replace('__WINDOW_HOURS__',JSON.stringify(HOURS)),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
  case '/api/insights':return response(await memo('insights',120000,insights));
- case '/api/job-flow':return response(await memo('job-flow',30000,recentFlow));
+ case '/api/job-flow':return response(await memo('job-flow',15000,recentFlow));
  case '/api/peer-miners':return response(await memo('peers',180000,peers));
  case '/api/balances':return response(await memo('balance',30000,balances));
  case '/api/jobs':return response(await feed(u));
