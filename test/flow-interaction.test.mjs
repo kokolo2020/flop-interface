@@ -49,3 +49,14 @@ test('slot average uses observed time and resets at 07:00 Bangkok',()=>{
  snapshot.updated_at='2026-12-17T07:02:00+07:00';
  assert.equal(runInNewContext('readSlots(snapshot,Date.parse("2026-12-17T07:03:00+07:00")).avg',ctx),null);
 });
+
+test('network rates use elapsed time and reject gaps, stale observations, and decreasing counters',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('const NETWORK_STEP='),end=source.indexOf('let networkPoints=',start);
+ const ctx={};runInNewContext(source.slice(start,end),ctx);
+ const a={at:100000,observed:99000,opened:100,settled:80,timedout:15};
+ const b={at:160000,observed:155000,opened:118,settled:92,timedout:17};
+ const run=(next,expected)=>{ctx.points=[a,next];assert.deepEqual(JSON.parse(runInNewContext('JSON.stringify(networkIntervals(points)[0])',ctx)),expected);};
+ run(b,{at:160000,opened:18,settled:12,timedout:2});
+ run({...b,at:400000},null);run({...b,observed:a.observed},null);run({...b,timedout:14},null);
+});

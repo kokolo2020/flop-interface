@@ -37,6 +37,80 @@ function section(title,source){
  add(s,el('h2',title),body,el('p',source,'small'));root.append(s);return {s,body};
 }
 const flow=section('Hourly activity and job flow','Source: Finalized channels indexed by FLOPScan. The chart uses 24 completed Bangkok clock hours; “In” means on-chain open, not arrival at the GPU.');
+const network=section('Network job activity','Source: Changes in FLOPScan’s indexed Testnet channel totals. They can lag or be revised; “opened” is on-chain demand, not a request reaching a GPU.');
+const NETWORK_STEP=60000, NETWORK_MAX_GAP=150000, NETWORK_HISTORY=7200000, NETWORK_KEY='flop-network-observations-v1';
+const networkKeys=['opened','settled','timedout'];
+const validNetwork=x=>x&&Number.isSafeInteger(x.at)&&Number.isSafeInteger(x.observed)&&networkKeys.every(k=>Number.isSafeInteger(x[k])&&x[k]>=0);
+function networkIntervals(points){
+ return points.slice(1).map((b,i)=>{
+  const a=points[i], dt=b.at-a.at;
+  if(dt<45000||dt>NETWORK_MAX_GAP||b.observed<=a.observed||networkKeys.some(k=>b[k]<a[k]))return null;
+  return {at:b.at,...Object.fromEntries(networkKeys.map(k=>[k,(b[k]-a[k])*60000/dt]))};
+ });
+}
+let networkPoints=[],networkBusy=false, networkFailed=false;
+try{
+ const saved=JSON.parse(localStorage.getItem(NETWORK_KEY)||'[]');
+ if(Array.isArray(saved))networkPoints=saved.filter(x=>validNetwork(x)&&x.at>Date.now()-NETWORK_HISTORY&&x.at<=Date.now()).sort((a,b)=>a.at-b.at).slice(-125);
+}catch{}
+function renderNetwork(snapshot){
+ const p=network.body;p.replaceChildren();
+ if(networkFailed){p.append(el('p','Network feed unavailable. The miner’s own feed is separate.','warn'));return;}
+ if(!snapshot){p.append(el('p','Checking network activity…','small'));return;}
+ const intervals=networkIntervals(networkPoints);
+ const last=intervals.at(-1);
+ const deck=el('div',null,'fx-deck');p.append(deck);
+ const labels={opened:'In · Opened',settled:'Out · Settled',timedout:'Out · Timed out'};
+ for(const k of networkKeys){
+  const card=el('div',null,'card');add(card,el('strong',labels[k]),el('p',last?num(last[k])+' / min':'unavailable','small'));deck.append(card);
+ }
+ if(!last)p.append(el('p','Keep this tab open for a minute to measure a rate. Gaps and revised counters are not counted as zero.','small'));
+ const colors={opened:'var(--cyan)',settled:'var(--mint)',timedout:'var(--warning)'};
+ const available=intervals.filter(Boolean);
+ if(available.length){
+  const width=720,height=160,x0=46,x1=700,y0=124;
+  const from=networkPoints[0].at,to=snapshot.at;
+  const max=Math.max(1,...available.flatMap(v=>networkKeys.map(k=>v[k])));
+  const xp=t=>x0+(x1-x0)*(t-from)/Math.max(1,to-from);
+  const yp=v=>y0-v/max*98;
+  const chart=svg('svg',{viewBox:'0 0 '+width+' '+height,class:'fx-chart',role:'img','aria-label':'Network jobs per minute, with gaps for missing observations'},p);
+  for(const v of [0,max/2,max]){
+   const y=yp(v);
+   svg('line',{x1:x0,x2:x1,y1:y,y2:y,stroke:'var(--line)'},chart);
+   svg('text',{x:x0-6,y:y+4,'text-anchor':'end'},chart,num(v));
+  }
+  for(const k of networkKeys){
+   let prev=null;
+   for(const point of intervals){
+    if(point){
+     if(prev)svg('line',{x1:xp(prev.at),x2:xp(point.at),y1:yp(prev[k]),y2:yp(point[k]),stroke:colors[k],'stroke-width':2.5},chart);
+     const dot=svg('circle',{cx:xp(point.at),cy:yp(point[k]),r:3.5,fill:colors[k]},chart);
+     svg('title',{},dot,when(point.at)+' · '+labels[k]+' '+num(point[k])+' / min');
+    }
+    prev=point;
+   }
+  }
+  svg('text',{x:x0,y:151},chart,hh.format(from));
+  svg('text',{x:x1,y:151,'text-anchor':'end'},chart,hh.format(to)+' ICT');
+  const legend=el('p',null,'small');for(const k of networkKeys){const label=el('span','● '+labels[k]+'   ');label.style.color=colors[k];legend.append(label);}p.append(legend);
+ }
+ p.append(el('p','Explorer checked '+when(snapshot.at)+' · Most recent indexed open '+when(snapshot.observed)+' · Last observed finalized settlement '+when(snapshot.latestPaid),'small'));
+ p.append(el('p','Samples once a minute while this tab is visible. This browser keeps up to two hours of observations.','small'));
+}
+async function refreshNetwork(){
+ if(document.hidden||networkBusy)return;networkBusy=true;
+ try{
+  const r=await read('/api/network-flow');if(!r.ok)throw Error();
+  const next=await r.json();
+  if(!validNetwork(next)||Math.abs(Date.now()-next.at)>90000)throw Error();
+  if(!networkPoints.length||next.at-networkPoints.at(-1).at>=45000)networkPoints.push(next);
+  networkPoints=networkPoints.filter(x=>x.at>next.at-NETWORK_HISTORY).slice(-125);
+  try{localStorage.setItem(NETWORK_KEY,JSON.stringify(networkPoints));}catch{}
+  networkFailed=false;renderNetwork(networkPoints.at(-1));
+ }catch{networkFailed=true;renderNetwork(null);}
+ finally{networkBusy=false;}
+}
+
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
 const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
 const peers=section('Compare with other miners','Source: FLOPScan finalized per-miner channel payments; ratios compare gross paid FLOP over the same rolling window.');
@@ -284,4 +358,4 @@ async function refreshFlow(){
  finally{drawFlowRows(flowCurrent,flowSnapshot);pulseFlow();flowBusy=false;}
 }
 if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderSlots(globalThis.FLOP_PREVIEW_STATUS);renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
-else {showFlow(null);refresh();refreshFlow();addEventListener('flop-refresh',()=>{refresh();refreshFlow();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();}});}
+else {showFlow(null);refresh();refreshFlow();renderNetwork(null);refreshNetwork();setInterval(refreshNetwork,NETWORK_STEP);addEventListener('flop-refresh',()=>{refresh();refreshFlow();refreshNetwork();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();refreshNetwork();}});}
