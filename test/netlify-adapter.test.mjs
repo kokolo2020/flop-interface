@@ -2,32 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config, createDashboardHandler } from '../netlify/functions/dashboard.mjs';
 
-const url = 'https://monitor.example';
-const password = 'test-not-a-real-password-123';
-const header = value => ({ authorization: 'Basic ' + Buffer.from(value).toString('base64') });
+const base = 'https://monitor.example';
+const env = { FLOP_MINER_ADDRESS:'5'+'A'.repeat(47), FLOP_STORAGE_SUFFIX:'0'.repeat(96) };
 
-test('every dashboard route fails closed without a configured password', async () => {
-  const fn = createDashboardHandler({});
-  for (const path of config.path) {
-    const res = await fn(new Request(url + path, { headers: header('miner:' + password) }));
-    assert.equal(res.status, 503);
-    assert.match(res.headers.get('cache-control'), /no-store/);
+test('configured dashboard opens without credentials and discourages indexing', async () => {
+  const r = await createDashboardHandler({...env,FLOP_DASHBOARD_PASSWORD:'unused-old-sample'})(new Request(base));
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /Miner Monitor/);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal(r.headers.get('www-authenticate'), null);
+});
+test('missing wallet configuration reports an error, not a login challenge', async () => {
+  for(const path of config.path){
+    const r = await createDashboardHandler({})(new Request(base+path));
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get('www-authenticate'), null);
   }
 });
-test('valid configuration challenges missing or wrong credentials on all routes', async () => {
-  const fn = createDashboardHandler({ FLOP_DASHBOARD_PASSWORD: password });
-  for (const path of config.path) {
-    for (const headers of [{}, header('miner:incorrect'), header('other:' + password)]) {
-      const res = await fn(new Request(url + path, { headers }));
-      assert.equal(res.status, 401);
-      assert.match(res.headers.get('www-authenticate'), /^Basic /);
-    }
-  }
-});
-test('valid credentials reach the worker and data requests remain uncached', async () => {
-  const fn = createDashboardHandler({ FLOP_DASHBOARD_PASSWORD: password });
-  const headers = header('miner:' + password);
-  const res = await fn(new Request(url + '/api/balances', { headers }));
-  assert.equal(res.status, 503);
-  assert.match(await res.text(), /FLOP_MINER_ADDRESS/);
+test('dashboard APIs still reject write requests', async () => {
+  const r = await createDashboardHandler(env)(new Request(base+'/api/balances',{method:'POST'}));
+  assert.equal(r.status, 405);
 });
