@@ -59,3 +59,14 @@ Optional public health card: add `public/status.json` and redeploy. Do not put s
 ```
 
 The Netlify and Node setups serve the static module out of the box. If deploying as a Cloudflare Worker, attach `public/` as static assets at the same origin so that `/insights.mjs` and the optional `/status.json` can be served. Run `node --test test/*.mjs` for the regression tests.
+
+### Optional worker slot snapshot
+
+Add a `slots` object to `public/status.json` only if you want aggregate slot counts visible on the public dashboard. Do not expose the worker endpoint, logs, or credentials. Supply these fields from a private sampler of real worker active sessions:
+
+- `active`, `total`: measured active and configured total session slots.
+- `window_start`: ISO timestamp for 07:00 Bangkok on the current reporting day (00:00 UTC).
+- `observed_seconds`: time actually covered by samples after that reset, excluding gaps.
+- `active_slot_seconds`: sum of active slots multiplied by covered seconds, over the same intervals.
+
+Use the snapshot's `updated_at` as its sample time. Reset the two accumulators at 07:00 Bangkok; restart the averaging window if the slot limit changes rather than mixing limits. Snapshots older than 25 minutes and invalid/missing numbers are unavailable. The average divides active slot-seconds by observed seconds and displays coverage. No sampler is installed by this dashboard change.

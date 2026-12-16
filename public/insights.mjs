@@ -49,6 +49,8 @@ const flow=section('Hourly activity and job flow','Source: Finalized channels in
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
 const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
 const peers=section('Compare with other miners','Source: FLOPScan finalized per-miner channel payments; ratios compare gross paid FLOP over the same rolling window.');
+const slots=section('Miner slots','Source: Optional status.json with worker-measured active sessions only. Daily average uses observed time since 07:00 Bangkok, not on-chain open channels.');
+slots.body.textContent='Unavailable: no worker slot data.';
 const health=section('Health lights','Source: Manually published status.json; calibration expiry uses the finalized Testnet block and an estimate of six seconds per block.');
 health.s.hidden=true;
 const peerButton=el('button','Load comparison'),peerBody=el('div',U,'small');peerButton.type='button';add(peers.body,peerButton,peerBody);
@@ -233,6 +235,34 @@ function showEfficiency(j){
 }
 cost.oninput=()=>{try{localStorage.setItem('flop-gpu-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
 const statusDate=v=>typeof v==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(v)?Date.parse(v):NaN;
+const SLOT_DAY_MS=24*H;
+const SLOT_SNAPSHOT_LIMIT_MS=25*60*1000;
+function readSlots(s,now){
+ const d=s?.slots, at=statusDate(s?.updated_at);
+ if(!d||!Number.isFinite(at)||at>now||now-at>SLOT_SNAPSHOT_LIMIT_MS||!Number.isSafeInteger(d.total)||d.total<=0||!Number.isSafeInteger(d.active)||d.active<0||d.active>d.total)return null;
+ // 07:00 Bangkok (UTC+7) is exactly 00:00 UTC.
+ const start=Math.floor(now/SLOT_DAY_MS)*SLOT_DAY_MS;
+ const elapsed=(at-start)/1000;
+ const seconds=d.observed_seconds, slotSeconds=d.active_slot_seconds;
+ const valid=statusDate(d.window_start)===start&&Number.isFinite(seconds)&&seconds>0&&
+  seconds<=elapsed&&Number.isFinite(slotSeconds)&&slotSeconds>=0&&slotSeconds<=seconds*d.total;
+ return {at,active:d.active,total:d.total,avg:valid?slotSeconds/seconds:null,coverage:valid?100*seconds/elapsed:null};
+}
+function renderSlots(snapshot){
+ const p=slots.body;p.replaceChildren();
+ const value=readSlots(snapshot,Date.now());
+ const deck=el('div',null,'fx-deck');p.append(deck);
+ const cards=[
+  ['Slots in use',value?value.active+' / '+value.total:'Unavailable'],
+  ['Average since 07:00 Bangkok',value?.avg!=null?num(value.avg)+' / '+value.total:'Unavailable'],
+ ];
+ for(const [label,metric] of cards){
+  const card=el('div',null,'card');
+  add(card,el('div',label,'label'),el('div',metric,'reward'));deck.append(card);
+ }
+ p.append(el('p',value?'Worker snapshot: '+when(value.at)+(value.coverage!=null?' · '+num(value.coverage)+'% of time since reset observed.':' · Daily average unavailable.'):'No recent worker slot snapshot.','small'));
+}
+renderSlots(null);
 function renderStatus(s,block){
  const p=health.body;p.replaceChildren();const lights=el('div',null,'fx-health');p.append(lights);
  const badge=(label,value,tone='')=>lights.append(el('span',label+': '+value,tone?'fx-'+tone:''));
@@ -264,7 +294,7 @@ async function refresh(){
    const s=await r.json();if(!s||typeof s!=='object'||Array.isArray(s))throw Error();
    return s;
   }catch{if(statusSeen)health.body.textContent=U;return null;}})()
- ]).then(([,status])=>{if(status.value)renderStatus(status.value,latest?.block);});
+ ]).then(([,status])=>{renderSlots(status.value??null);if(status.value)renderStatus(status.value,latest?.block);});
  busy=false;
 }
 peerButton.onclick=async()=>{
@@ -281,5 +311,5 @@ async function refreshFlow(){
  try{const r=await read('/api/job-flow');if(!r.ok)throw Error();const next=await r.json();if(!Array.isArray(next.rows))throw Error();if(next.fetchedAt!==flowSnapshot?.fetchedAt)observedChanges=observeFlow(next.rows);flowSnapshot=next;}catch{flowSnapshot=null;observedChanges=[];}
  finally{drawFlowRows(flowCurrent,flowSnapshot);pulseFlow();flowBusy=false;}
 }
-if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
+if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderSlots(globalThis.FLOP_PREVIEW_STATUS);renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
 else {showFlow(null);refresh();refreshFlow();addEventListener('flop-refresh',()=>{refresh();refreshFlow();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();}});}

@@ -32,3 +32,20 @@ test('live view expires completed jobs after 15 minutes without removing other s
  assert.equal(runInNewContext('recentFlowRows(rows,1900000).map(x=>x.id).join()',ctx),'recent,boundary,old-open,refund');
  assert.equal(ctx.rows.length,5);
 });
+
+test('slot average uses observed time and resets at 07:00 Bangkok',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('const SLOT_DAY_MS');
+ const end=source.indexOf('function renderSlots',start);
+ const snapshot={updated_at:'2026-12-16T07:10:00+07:00',slots:{
+  active:0,total:32,window_start:'2026-12-16T07:00:00+07:00',observed_seconds:300,active_slot_seconds:4200
+ }};
+ const ctx={H:3600000,statusDate:Date.parse,snapshot};
+ runInNewContext(source.slice(start,end),ctx);
+ assert.equal(runInNewContext('readSlots(snapshot,Date.parse("2026-12-16T07:11:00+07:00")).avg',ctx),14);
+ assert.equal(runInNewContext('readSlots(snapshot,Date.parse("2026-12-16T07:11:00+07:00")).coverage',ctx),50);
+ assert.equal(runInNewContext('readSlots(snapshot,Date.parse("2026-12-16T07:11:00+07:00")).active',ctx),0);
+ assert.equal(runInNewContext('readSlots(snapshot,Date.parse("2026-12-16T07:36:00+07:00"))',ctx),null);
+ snapshot.updated_at='2026-12-17T07:02:00+07:00';
+ assert.equal(runInNewContext('readSlots(snapshot,Date.parse("2026-12-17T07:03:00+07:00")).avg',ctx),null);
+});
