@@ -133,6 +133,10 @@ let flowSnapshot=null;
 const lanes=['Incoming','Completed','Discarded','Needs attention'];
 let flowCurrent, flowMap, flowFilter=null, tracked=new Map(), trackingStarted=false, observedChanges=[], pulseTimer;
 const FLOW_MS=20000;
+const COMPLETED_VISIBLE_MS=15*60*1000;
+function recentFlowRows(rows,now){
+ return rows.filter(r=>r.state!=='Completed'||(Number.isFinite(r.ended)&&r.ended>=now-COMPLETED_VISIBLE_MS));
+}
 function observeFlow(rows){
  const changes=[];
  for(const r of rows){
@@ -167,21 +171,22 @@ function drawFlowRows(target,snapshot){
  add(banner,el('strong',snapshot?'Live indexed activity':'Job feed unavailable',snapshot?'tone':'warn'),check);
  target.append(banner);
  if(!snapshot)return;
- const {rows,fetchedAt}=snapshot, deck=el('div',null,'fx-lanes');target.append(deck);
+ const {fetchedAt}=snapshot,now=globalThis.FLOP_PREVIEW?snapshot.at:Date.now();
+ const rows=recentFlowRows(snapshot.rows,now),changes=recentFlowRows(observedChanges,now),deck=el('div',null,'fx-lanes');target.append(deck);
  for(const [i,label] of lanes.entries()){
   const card=el('button',null,'card');card.type='button';card.setAttribute('aria-pressed',String(flowFilter===label));
   card.onclick=()=>{flowFilter=flowFilter===label?null:label;drawFlowRows(target,snapshot);target.querySelectorAll('.fx-lanes button')[i]?.focus();};
   add(card,el('strong',String(rows.filter(x=>x.state===label).length),['','fx-green','fx-red','fx-amber'][i]),el('span',label,'label'));deck.append(card);
  }
  const activity=el('p',null,'small fx-recent');activity.setAttribute('role','status');
- if(observedChanges.length){
-  const counts=lanes.map(x=>[x,observedChanges.filter(r=>r.state===x).length]).filter(([,n])=>n);
+ if(changes.length){
+  const counts=lanes.map(x=>[x,changes.filter(r=>r.state===x).length]).filter(([,n])=>n);
   activity.append(el('strong','Just updated: '+counts.map(([k,v])=>v+' '+k.toLowerCase()).join(' · ')));
  }else activity.textContent='Watching for newly indexed jobs and status changes…';
  add(target,activity,el('p','Checks every 20 seconds while visible · Explorer fetched '+when(fetchedAt)+' · The indexer can lag.', 'small'));
  const visible=(flowFilter?rows.filter(x=>x.state===flowFilter):rows).slice(0,14);
  if(visible.length){
-  const changed=new Set(observedChanges.map(r=>r.id));
+  const changed=new Set(changes.map(r=>r.id));
   table(target,['Channel','From · agent wallet','State','In · opened','Out · closed','FLOP paid'],visible.map(x=>{
    const wallet=sourceWallet(x.agent);wallet.dataset.channel=x.id;
    if(expanded.has(x.id)&&wallet.tagName==='DETAILS')wallet.open=true;
@@ -191,9 +196,9 @@ function drawFlowRows(target,snapshot){
   }));
   [...target.querySelectorAll('tbody tr')].forEach((tr,i)=>{if(changed.has(visible[i].id))tr.classList.add('fx-highlight');});
  }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
- const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
+ const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' shown channels match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
  const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
- target.append(el('p','Discarded = timed out and refunded. Needs attention = open over 1 hour, not confirmed blocked.','small'));
+ target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded = timed out and refunded. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function showFlow(j){
  const p=flow.body;p.replaceChildren();flowMap=map(p);
