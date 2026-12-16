@@ -186,10 +186,13 @@ function drawFlowRows(target,snapshot){
    const wallet=sourceWallet(x.agent);wallet.dataset.channel=x.id;
    if(expanded.has(x.id)&&wallet.tagName==='DETAILS')wallet.open=true;
    const state=el('span',x.state+(changed.has(x.id)?' · Updated':''));
-   return [shorten(x.id),wallet,state,when(x.opened),x.ended?when(x.ended):'Still open',x.state==='Completed'?num(x.paid):'—'];
+   const origin=el('div');add(origin,el('strong',x.source==='free-broker'?'FLOP Free Broker':'Unknown',x.source==='free-broker'?'tone':'label'),wallet);
+   return [shorten(x.id),origin,state,when(x.opened),x.ended?when(x.ended):'Still open',x.state==='Completed'?num(x.paid):'—'];
   }));
   [...target.querySelectorAll('tbody tr')].forEach((tr,i)=>{if(changed.has(visible[i].id))tr.classList.add('fx-highlight');});
  }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
+ const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
+ const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
  target.append(el('p','Discarded = timed out and refunded. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function showFlow(j){

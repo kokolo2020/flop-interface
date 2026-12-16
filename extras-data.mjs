@@ -8,6 +8,20 @@ const validBlock = n => Number.isSafeInteger(n) && n > 0;
 const finalized = r => r.observationHead === 'finalized';
 const gross = rs => amount(rs.reduce((n,r)=>n+BigInt(r.minerPaid),0n));
 
+// FLOP Testnet D10 public free inference payer register (verified 2026-12-16):
+// https://docs.flop.network/docs/testnet-free-broker-voucher-register
+const FREE_BROKER_PAYERS = [
+  {ss58:'5GEp8q8S6WLUrdin2haJpFuhMLrMB1t47AW4zadGzc1WPS9f',account:'0xb8a6861035705f800437c985f938e31a2e02e2959f6fc883a486ee16d1ad855c',from:669576,through:Infinity},
+  {ss58:'5ERropFR8b6NDRUe63gKVHvkD54DYZ1WKnCcMwcBLVwBq222',account:'0x689ac061df185b0db182a5407b548eb6bd3f55cbb5a185b72af2c8cc0238a31a',from:1075139,through:Infinity},
+  {ss58:'5D25MTtsDWHSsMULobXrVQCH6Qujks5Yvm8TqDi11rXuG1Hd',account:'0x2a3adc5fd7494f793612f12077d3a56af49148c9372eaa7e33b0b9be71eba469',from:1075139,through:Infinity},
+  {ss58:'5GCDk7zbGtEBZx2AQbSJD7vjQC3VtEJcrUzyM57oawUJPCFm',account:'0xb6ac42b92840fd1a91fb7440fa81a6f5d6f8999f0aca94125bb40398ca07e938',from:1075139,through:Infinity},
+];
+export function brokerSource(agent,openedBlock){
+ if(typeof agent!=='string'||!validBlock(openedBlock))return 'unknown';
+ const normalized=/^0x[0-9a-f]{64}$/i.test(agent)?agent.toLowerCase():agent;
+ return FREE_BROKER_PAYERS.some(r=>(r.ss58===normalized||r.account===normalized)&&openedBlock>=r.from&&openedBlock<=r.through)
+  ?'free-broker':'unknown';
+}
 export function jobFlow(rows, {at,block}) {
  return rows.flatMap(r=>{
   if(!finalized(r)||!validTime(r.openedAt)||!validBlock(r.openedBlock)||r.openedAt>at||r.openedBlock>block)return [];
@@ -18,7 +32,7 @@ export function jobFlow(rows, {at,block}) {
    state='Discarded';ended=r.updatedAt;
   }else if(r.status==='open')state=at-r.openedAt>HOUR?'Needs attention':'Incoming';
   else return [];
-  return [{id:r.channelId,agent:r.agent,opened:r.openedAt,settled:state==='Completed'?ended:null,ended,paid,state}];
+  return [{id:r.channelId,agent:r.agent,source:brokerSource(r.agent,r.openedBlock),opened:r.openedAt,settled:state==='Completed'?ended:null,ended,paid,state}];
  }).sort((a,b)=>(b.ended??b.opened)-(a.ended??a.opened));
 }
 export function summarizeChannels(rows, anchor) {

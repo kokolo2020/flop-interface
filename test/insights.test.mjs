@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dayStart,summarizeChannels,jobFlow,HOUR} from '../extras-data.mjs';
+import {dayStart,summarizeChannels,jobFlow,brokerSource,HOUR} from '../extras-data.mjs';
 test('Bangkok midnight resets at 17:00 UTC',()=>{
  assert.equal(dayStart(Date.parse('2026-12-16T17:04Z')),Date.parse('2026-12-16T17:00Z'));
  assert.equal(dayStart(Date.parse('2026-12-16T16:59Z')),Date.parse('2026-12-15T17:00Z'));
@@ -36,4 +36,13 @@ test('discard requires a finalized refund; old open is not declared blocked',()=
  const jobs=jobFlow(rows,{at,block:100});
  assert.deepEqual(jobs.map(j=>[j.id,j.state]),[['refund','Discarded'],['aged','Needs attention']]);
  assert.equal(jobs[0].paid,null);
+});
+
+test('broker matching respects the effective opening block and verified account format',()=>{
+ const payer='5GEp8q8S6WLUrdin2haJpFuhMLrMB1t47AW4zadGzc1WPS9f';
+ assert.equal(brokerSource(payer,669576),'free-broker');
+ assert.equal(brokerSource(payer,669575),'unknown');
+ assert.equal(brokerSource('0x689ac061df185b0db182a5407b548eb6bd3f55cbb5a185b72af2c8cc0238a31a',1075139),'free-broker');
+ assert.equal(brokerSource(payer,null),'unknown');
+ assert.equal(brokerSource('5unlisted',1500000),'unknown');
 });
