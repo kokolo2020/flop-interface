@@ -27,7 +27,7 @@ test('dashboard APIs still reject write requests', async () => {
 
 test('dashboard renders all four rolling windows from the API window configuration', async () => {
   const r = await createDashboardHandler(env)(new Request(base));
-  assert.match(await r.text(), /for\(const h of \[1,6,12,20\]\)/);
+  assert.match(await r.text(), /for\(const h of \[1,6,12,24\]\)/);
 });
 
 test('last hour uses finalized settlement and voucher cutoffs without changing longer windows', async t => {
@@ -41,6 +41,8 @@ test('last hour uses finalized settlement and voucher cutoffs without changing l
     {ago: 30*60_000, paid: 5n, block: anchorBlock-900},
     {ago: hour, paid: 7n, block: anchorBlock-1800},
     {ago: 7*hour, paid: 9n, block: anchorBlock-12600},
+    {ago: 21*hour, paid: 11n, block: anchorBlock-37800},
+    {ago: 24*hour, paid: 13n, block: anchorBlock-43200},
     {ago: -2000, paid: 99n, block: anchorBlock+1},
   ].map(({ago,paid,block},i)=>({
     miner:env.FLOP_MINER_ADDRESS,status:'settled',channelId:hash(i+1),
@@ -49,7 +51,7 @@ test('last hour uses finalized settlement and voucher cutoffs without changing l
   }));
   t.mock.method(globalThis,'fetch',async (url,init)=>{
     if(new URL(url).hostname==='testnet.flopscan.io'){
-      return Response.json({data:settled,pagination:{offset:0,total:4,limit:100}});
+      return Response.json({data:settled,pagination:{offset:0,total:settled.length,limit:100}});
     }
     return Response.json(JSON.parse(init.body).map(({id,method,params})=>{
       const block = Number(BigInt(params.at(-1) ?? 0));
@@ -67,7 +69,7 @@ test('last hour uses finalized settlement and voucher cutoffs without changing l
   });
   const [rewards,vouchers] = await Promise.all([get('/api/rewards'),get('/api/voucher-windows')]);
   assert.equal(rewards.complete,true);
-  assert.deepEqual(rewards.windows.map(({h,count,paid})=>[h,count,paid]),[[1,1,5],[6,2,12],[12,3,21],[20,3,21]]);
+  assert.deepEqual(rewards.windows.map(({h,count,paid})=>[h,count,paid]),[[1,1,5],[6,2,12],[12,3,21],[24,4,32]]);
   assert.equal(rewards.windows[0].avgSettlementMs,60_000);
-  assert.deepEqual(vouchers.windows.map(({h,delta})=>[h,delta]),[[1,1800],[6,10800],[12,21600],[20,36000]]);
+  assert.deepEqual(vouchers.windows.map(({h,delta})=>[h,delta]),[[1,1800],[6,10800],[12,21600],[24,43200]]);
 });

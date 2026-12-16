@@ -1,6 +1,6 @@
 # FLOP Miner Monitor
 
-Read-only FLOP Testnet dashboard: open and settled jobs, free test FLOP and miner inference vouchers, and 1-, 6-, 12-, and 20-hour payment, voucher-change and average settlement views. All data comes from public Testnet RPC and FLOPScan; there are no signing keys or miner credentials in this repository.
+Read-only FLOP Testnet dashboard: open and settled jobs, free test FLOP and miner inference vouchers, and 1-, 6-, 12-, and 24-hour payment, voucher-change and average settlement views. All data comes from public Testnet RPC and FLOPScan; there are no signing keys or miner credentials in this repository.
 
 ## Run on your computer
 

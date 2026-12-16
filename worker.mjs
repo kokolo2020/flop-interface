@@ -4,7 +4,7 @@ const VOUCHER='0x682a59d51ab9e48a8c8cc418ff9708d2b99d880ec681799c0cf30e8886371da
 const TS='0xf0c365c3cf59d671eb72da0e7a4113c49f1f0515f462cdcf84e0f1d6045dfcbb';
 const RPC='https://testnet.flop.network/';
 const SCAN='https://testnet.flopscan.io';
-const HOURS=[1,6,12,20], HOUR=3600000, N=100;
+const HOURS=[1,6,12,24], HOUR=3600000, N=100;
 const safeHash=v=>/^0x[0-9a-f]{64}$/i.test(v||'');
 const amount=x=>Number(BigInt(x))/1e18;
 function unhex(s,offset=0,length=16){if(!/^0x[0-9a-f]+$/i.test(s||'')||s.length<2+2*(offset+length))throw Error('Invalid chain balance');return BigInt('0x'+s.slice(2+offset*2,2+(offset+length)*2).match(/../g).reverse().join(''));}
