@@ -14,6 +14,7 @@ const style=el('style',`
 #flop-extras table{border-collapse:collapse;width:100%;font-size:.9rem}
 #flop-extras th,#flop-extras td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 #flop-extras th{color:var(--muted);font-weight:650}
+.fx-geo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:10px 0}.fx-geo-grid .card{padding:10px}
 .fx-scroll{overflow-x:auto}.fx-deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
 .fx-chart{width:100%;height:auto;display:block}.fx-chart text{fill:var(--muted);font:12px system-ui}
 .fx-chart .line{fill:none;stroke:var(--mint);stroke-width:2.5}.fx-chart .bar{fill:#4a92c3}
@@ -37,6 +38,46 @@ function section(title,source){
  add(s,el('h2',title),body,el('p',source,'small'));root.append(s);return {s,body};
 }
 const flow=section('Hourly activity and job flow','Source: Finalized channels indexed by FLOPScan. The chart uses 24 completed Bangkok clock hours; “In” means on-chain open, not arrival at the GPU.');
+const geo=section('Miner locations','Source: Public Hayes FLOP Tribe directory. Regions are declared by each pool, not verified GPU sites. Unclear or cross-region entries are counted as Unknown. This is not the entire Testnet.');
+const geoPins={'North America':[125,65],'Europe':[340,51],'Asia':[543,59],'Oceania':[595,166]};
+let geoSnapshot=null,geoBusy=false,geoError=false;
+function renderGeo(){
+ const p=geo.body;p.replaceChildren();
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'img','aria-label':'Approximate miner counts by declared pool region. Your miner is marked separately in Spain.'},el('div',null,'fx-map'));
+ p.append(m.parentNode);
+ for(const d of continents)svg('path',{d,class:'land'},m);
+ const own=svg('g',{},m);
+ svg('circle',{cx:318,cy:67,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
+ svg('title',{},own,'Your RTX 5090 · Spain (operator reported)');
+ svg('text',{x:312,y:93,'text-anchor':'end',style:'fill:#ffd794'},own,'Your GPU · Spain');
+ if(geoError){p.append(el('p','Directory counts unavailable. Spain marker is from your reported host location.','warn'));return;}
+ if(!geoSnapshot){p.append(el('p','Loading miner directory…','small'));return;}
+ const j=geoSnapshot;
+ add(p,el('p',num(j.total)+' other miners listed · '+num(j.ready)+' ready · '+num(j.mapped)+' mapped','small'));
+ const grid=el('div',null,'fx-geo-grid');p.append(grid);
+ for(const r of j.regions){
+  const pin=geoPins[r.region];
+  if(pin&&r.total>0){
+   const [cx,cy]=pin, label=r.region+': '+num(r.total)+' listed, '+num(r.ready)+' ready';
+   const g=svg('g',{},m);
+   svg('circle',{cx,cy,r:Math.min(23,12+Math.sqrt(r.total)/2.2),style:'fill:#2b8bad;stroke:#a0ecff;stroke-width:1.5'},g);
+   svg('text',{x:cx,y:cy+5,'text-anchor':'middle',style:'stroke-width:2'},g,num(r.total));
+   svg('title',{},g,label);
+  }
+  const card=el('div',null,'card');add(card,el('strong',r.region),el('p',num(r.total)+' listed · '+num(r.ready)+' ready','small'));grid.append(card);
+ }
+ p.append(el('p','Directory snapshot '+when(j.at)+'. Dots show where miners are reported, not where jobs originate.','small'));
+}
+async function refreshGeo(){
+ if(document.hidden||geoBusy)return;geoBusy=true;
+ try{
+  const r=await read('/api/miner-regions');if(!r.ok)throw Error();
+  const j=await r.json();if(!Array.isArray(j.regions)||!Number.isSafeInteger(j.total)||!Number.isFinite(j.at))throw Error();
+  geoSnapshot=j;geoError=false;
+ }catch{geoSnapshot=null;geoError=true;}
+ finally{geoBusy=false;renderGeo();}
+}
+
 const network=section('Network job activity','Source: Changes in FLOPScan’s indexed Testnet channel totals. They can lag or be revised; “opened” is on-chain demand, not a request reaching a GPU.');
 const NETWORK_STEP=60000, NETWORK_MAX_GAP=150000, NETWORK_HISTORY=7200000, NETWORK_KEY='flop-network-observations-v1';
 const networkKeys=['opened','settled','timedout'];
@@ -169,10 +210,10 @@ function spark(target, data, isHours=false){
  });
  target.append(x);
 }
+const continents=['M38 49L64 29 112 25 139 35 170 30 194 48 176 61 156 66 149 91 131 91 117 107 97 97 91 80 64 74 58 63Z','M129 106L151 104 181 117 198 138 184 151 172 176 157 195 148 174 154 157 135 141Z','M185 38L194 16 222 13 230 29 215 49 199 54Z','M292 67L305 44 335 39 339 22 368 29 393 42 413 31 454 27 480 37 520 34 550 43 586 39 631 54 655 67 623 75 601 69 583 87 557 87 551 106 529 112 510 100 492 117 469 101 454 108 431 84 407 78 391 84 360 68 341 79 320 72Z','M325 80L351 76 377 90 402 95 395 121 379 133 367 165 348 155 337 132 326 118 310 105Z','M532 114L556 113 564 122 583 119 589 130 565 134 548 126Z','M558 161L585 148 619 150 635 167 618 183 580 181 560 175Z'];
 function map(target){
  const box=el('div',null,'fx-map');target.append(box);
  const m=svg('svg',{viewBox:'0 0 720 215',role:'img','aria-label':'Illustrative world map: public agent, miner, on-chain settlement. Paths do not imply actual locations.'},box);
- const continents=['M38 49L64 29 112 25 139 35 170 30 194 48 176 61 156 66 149 91 131 91 117 107 97 97 91 80 64 74 58 63Z','M129 106L151 104 181 117 198 138 184 151 172 176 157 195 148 174 154 157 135 141Z','M185 38L194 16 222 13 230 29 215 49 199 54Z','M292 67L305 44 335 39 339 22 368 29 393 42 413 31 454 27 480 37 520 34 550 43 586 39 631 54 655 67 623 75 601 69 583 87 557 87 551 106 529 112 510 100 492 117 469 101 454 108 431 84 407 78 391 84 360 68 341 79 320 72Z','M325 80L351 76 377 90 402 95 395 121 379 133 367 165 348 155 337 132 326 118 310 105Z','M532 114L556 113 564 122 583 119 589 130 565 134 548 126Z','M558 161L585 148 619 150 635 167 618 183 580 181 560 175Z'];
  for(const d of continents)svg('path',{d,class:'land'},m);
  svg('path',{d:'M105 128 Q229 17 350 107',class:'route'},m);
  svg('path',{d:'M350 107 Q488 17 615 120',class:'route out'},m);
@@ -363,4 +404,4 @@ async function refreshFlow(){
  finally{drawFlowRows(flowCurrent,flowSnapshot);pulseFlow();flowBusy=false;}
 }
 if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderSlots(globalThis.FLOP_PREVIEW_STATUS);renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
-else {showFlow(null);refresh();refreshFlow();renderNetwork(null);refreshNetwork();setInterval(refreshNetwork,NETWORK_STEP);addEventListener('flop-refresh',()=>{refresh();refreshFlow();refreshNetwork();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();refreshNetwork();}});}
+else {showFlow(null);refresh();refreshFlow();renderNetwork(null);refreshNetwork();renderGeo();refreshGeo();setInterval(refreshGeo,300000);setInterval(refreshNetwork,NETWORK_STEP);addEventListener('flop-refresh',()=>{refresh();refreshFlow();refreshNetwork();refreshGeo();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();refreshNetwork();refreshGeo();}});}
