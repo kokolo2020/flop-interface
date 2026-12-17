@@ -14,7 +14,7 @@ test('clock buckets separate opening and settlement, and omit the current partia
  assert.equal(j.buckets.length,24);
  assert.equal(j.buckets[22].opened,1);
  assert.equal(j.buckets[23].paid,1);
- assert.equal(j.buckets[23].opened,0);
+ assert.equal(j.buckets[23].opened,null);
  assert.equal(j.windows[0].paid,0);
  assert.equal(j.windows[1].avg,HOUR);
  assert.equal(j.pairs.find(x=>x.id==='open').settled,null);
@@ -45,4 +45,17 @@ test('broker matching respects the effective opening block and verified account 
  assert.equal(brokerSource('0x689ac061df185b0db182a5407b548eb6bd3f55cbb5a185b72af2c8cc0238a31a',1075139),'free-broker');
  assert.equal(brokerSource(payer,null),'unknown');
  assert.equal(brokerSource('5unlisted',1500000),'unknown');
+});
+
+test('hourly chart only plots known positive finalized activity without a coverage watermark',()=>{
+ const at=Date.parse('2026-12-17T02:16Z'), anchor={at,block:120};
+ const empty=summarizeChannels([],anchor);
+ assert.ok(empty.buckets.every(b=>b.paid===null&&b.opened===null));
+ const paid={channelId:'paid',status:'settled',observationHead:'best',openedAt:at-HOUR,openedBlock:100,
+  minerPaid:'5000000000000000000',settlement:{timestamp:at-30*60000,blockNumber:101}};
+ const unread=summarizeChannels([paid],anchor);
+ assert.deepEqual([unread.buckets[23].paid,unread.buckets[23].opened],[null,null]);
+ const indexed={...paid,observationHead:'finalized'};
+ const partial=summarizeChannels([indexed,{...indexed,channelId:'missing-amount',minerPaid:null}],anchor);
+ assert.deepEqual([partial.buckets[23].paid,partial.buckets[23].opened],[5,2]);
 });

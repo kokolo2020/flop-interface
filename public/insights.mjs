@@ -259,13 +259,14 @@ function showFlow(j){
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
  const c=j?.channels;p.append(el('h3','Last 24 completed hours'));
  if(!c){p.append(el('p',U,'warn'));return;}
- const bs=c.buckets, complete=bs.every(x=>Number.isFinite(x.paid));
- const high=complete?bs.reduce((a,b)=>b.paid>a.paid?b:a):null;
- const low=complete?bs.reduce((a,b)=>b.paid<a.paid?b:a):null;
+ const bs=c.buckets, paidHours=bs.filter(x=>Number.isFinite(x.paid));
+ const high=paidHours.length?paidHours.reduce((a,b)=>b.paid>a.paid?b:a):null;
+ const low=paidHours.length?paidHours.reduce((a,b)=>b.paid<a.paid?b:a):null;
  const same=high&&high.paid===low.paid;
  spark(p,bs.map(b=>({paid:b.paid,line:b.opened,label:hh.format(b.from),mark:same?'':b===high?'high':b===low?'low':''})),true);
  add(p,el('p','Bars: FLOP paid (left axis) · Line: channels opened (right axis)','small'),
-  el('p',complete?'Best: '+when(high.from)+' · '+num(high.paid)+' FLOP | Slowest: '+when(low.from)+' · '+num(low.paid)+' FLOP'+(same?' (tied)':'')+' | Average: '+num(bs.reduce((a,b)=>a+b.paid,0)/24)+' FLOP/h':'Hourly payout summary: '+U,'small'),
+  el('p','Only finalized activity seen by FLOPScan is plotted. A gap means no positive indexed value for that series; it does not prove zero.','small'),
+  el('p',high?'Best observed: '+when(high.from)+' · '+num(high.paid)+' FLOP'+(paidHours.length>1?' | Lowest observed: '+when(low.from)+' · '+num(low.paid)+' FLOP'+(same?' (tied)':''):'')+' | Average across '+paidHours.length+' plotted payout hours: '+num(paidHours.reduce((a,b)=>a+b.paid,0)/paidHours.length)+' FLOP/h':'No positive finalized payouts found in the index for these hours.','small'),
   el('p','Explorer fetched '+when(c.fetchedAt)+' · Chain cutoff '+when(j.at)+' (indexer may lag)','small'));
 }
 function showSpeed(j){

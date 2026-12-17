@@ -46,11 +46,12 @@ export function summarizeChannels(rows, anchor) {
   const settled = rows.filter(r=>isSettled(r)&&finalized(r)&&validPaid(r)&&r.settlement.blockNumber<=block&&r.settlement.timestamp<=at);
   const opened = rows.filter(r=>validOpen(r)&&finalized(r)&&r.openedBlock<=block&&r.openedAt<=at);
   const paidComplete = rows.every(r=>!isSettled(r)||!finalized(r)||validPaid(r));
-  const opensComplete = rows.every(r=>!finalized(r)||validOpen(r));
   const buckets=Array.from({length:24},(_,i)=>{
     const from=start+i*HOUR, to=from+HOUR;
-    return {from, paid:paidComplete?gross(settled.filter(r=>r.settlement.timestamp>=from&&r.settlement.timestamp<to)):null,
-      opened:opensComplete?opened.filter(r=>r.openedAt>=from&&r.openedAt<to).length:null};
+    // The chain anchor bounds events but does not attest index coverage.
+    const paid=gross(settled.filter(r=>r.settlement.timestamp>=from&&r.settlement.timestamp<to));
+    const count=opened.filter(r=>r.openedAt>=from&&r.openedAt<to).length;
+    return {from,paid:paid>0?paid:null,opened:count>0?count:null};
   });
   const windows=[1,6,12,24].map(h=>{
     const jobs=settled.filter(r=>r.settlement.timestamp>at-h*HOUR);
