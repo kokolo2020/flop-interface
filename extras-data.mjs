@@ -60,5 +60,9 @@ export function summarizeChannels(rows, anchor) {
     return {h,count:paidComplete?jobs.length:null,paid:paidComplete?gross(jobs):null,
       avg:paidComplete&&times.length?times.reduce((a,b)=>a+b,0)/times.length:null,timed:times.length};
   });
-  return {buckets,windows,pairs:jobFlow(rows,anchor).slice(0,30)};
+  // This snapshot is independent of the 15-minute live table. Callers pass
+  // the stable, complete explorer history; paid rows must have valid metadata.
+  const lifetimePaid = paidComplete ? settled.filter(r=>BigInt(r.minerPaid)>0n) : null;
+  const completedHistory = lifetimePaid===null?null:{count:lifetimePaid.length,paid:gross(lifetimePaid)};
+  return {buckets,windows,completedHistory,pairs:jobFlow(rows,anchor).slice(0,30)};
 }

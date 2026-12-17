@@ -24,3 +24,20 @@ test('rejects partial, stale, or wrong-network directory snapshots',()=>{
  assert.throws(()=>summarizeMinerRegions(feed,own,now+1800001));
  assert.throws(()=>summarizeMinerRegions({...feed,genesis:'0x000'},own,now));
 });
+
+test('regional 6h settlements include own miner, de-duplicate and preserve unknown volume',()=>{
+ const counts=[8,11,11,9,15,0];
+ const j=summarizeMinerRegions({...feed,statsWindowHours:24,fleetSettled6h:43,statsThroughBlock:1234,
+  miners:miners.map((m,i)=>({...m,settled6h:counts[i]}))},own,now);
+ assert.deepEqual(j.settlements6h,{hours:6,total:43,mapped:19,missing:0,throughBlock:1234,regions:[
+  {region:'North America',settled:0},{region:'Europe',settled:8},{region:'Asia',settled:11},{region:'Oceania',settled:0},{region:'Unknown',settled:24}
+ ]});
+});
+test('six-hour source gaps or unreconciled counts are unavailable, not zero',()=>{
+ assert.equal(summarizeMinerRegions(feed,own,now).settlements6h,null);
+ assert.equal(summarizeMinerRegions({...feed,statsWindowHours:24,fleetSettled6h:0},own,now).settlements6h,null);
+ const m=miners.map(x=>({...x,settled6h:3}));
+ assert.equal(summarizeMinerRegions({...feed,statsWindowHours:24,fleetSettled6h:18,miners:m},own,now).settlements6h,null);
+ const partial=summarizeMinerRegions({...feed,statsWindowHours:24,fleetSettled6h:12,miners:[{...m[0],settled6h:null},...m.slice(1)]},own,now);
+ assert.equal(partial.settlements6h.missing,1);
+});

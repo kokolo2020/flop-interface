@@ -14,6 +14,14 @@ const style=el('style',`
 #flop-extras table{border-collapse:collapse;width:100%;font-size:.9rem}
 #flop-extras th,#flop-extras td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 #flop-extras th{color:var(--muted);font-weight:650}
+.fx-completed-history{margin:8px 0 14px;padding:13px}.fx-completed-history .money{font-size:clamp(1.25rem,4vw,1.8rem)}
+.fx-reg-lead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin-bottom:13px}
+.fx-reg-lead strong{display:block;color:var(--cyan);font-size:clamp(1.45rem,5vw,2rem);font-variant-numeric:tabular-nums}
+.fx-reg-rows{display:grid;gap:9px}.fx-reg-row{border-top:1px solid var(--line);padding-top:8px}
+.fx-reg-key{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.fx-reg-key strong{text-align:right;font-variant-numeric:tabular-nums}
+.fx-reg-bar{display:block;width:100%;height:7px;border:0;border-radius:5px;overflow:hidden;margin-top:6px;color:var(--cyan);background:var(--bg)}
+.fx-reg-bar::-webkit-progress-bar{background:var(--bg)}.fx-reg-bar::-webkit-progress-value{background:var(--cyan)}.fx-reg-bar::-moz-progress-bar{background:var(--cyan)}
+.fx-reg-unknown .fx-reg-bar::-webkit-progress-value{background:#8292ae}.fx-reg-unknown .fx-reg-bar::-moz-progress-bar{background:#8292ae}
 .fx-geo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:10px 0}.fx-geo-grid .card{padding:10px}
 .fx-scroll{overflow-x:auto}.fx-deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
 .fx-chart{width:100%;height:auto;display:block}.fx-chart text{fill:var(--muted);font:12px system-ui}
@@ -39,6 +47,33 @@ function section(title,source){
 }
 const flow=section('Hourly activity and job flow','Source: Finalized channels indexed by FLOPScan. The chart uses 24 completed Bangkok clock hours; “In” means on-chain open, not arrival at the GPU.');
 const geo=section('Miner locations','Source: Public Hayes FLOP Tribe directory. Regions are declared by each pool, not verified GPU sites. Unclear or cross-region entries are counted as Unknown. This is not the entire Testnet.');
+const geoJobs=section('Settled jobs by region · Last 6h','Source: Hayes FLOP Tribe’s indexed settlements, grouped by miners’ declared pool region. Unknown includes multi-region pools. These aren’t verified GPU locations, buyer origins, or all Testnet jobs.');
+function renderGeoJobs(){
+ const p=geoJobs.body;p.replaceChildren();
+ if(geoError){p.append(el('p','Regional settlement data unavailable.','warn'));return;}
+ if(!geoSnapshot){p.append(el('p','Loading regional settlements…','small'));return;}
+ const j=geoSnapshot.settlements6h;
+ if(!j||!Number.isSafeInteger(j.total)||!Number.isSafeInteger(j.mapped)||!Array.isArray(j.regions)){
+  p.append(el('p','Regional settlement data unavailable.','warn'));return;
+ }
+ const share=v=>j.total>0?Math.round(100*v/j.total)+'%':U;
+ const rank=j.regions.filter(r=>r.region!=='Unknown').sort((a,b)=>b.settled-a.settled);
+ const unknown=j.regions.find(r=>r.region==='Unknown');
+ const lead=el('div',null,'fx-reg-lead'), headline=el('div');
+ add(headline,el('span','Indexed settlements','label'),el('strong',num(j.total)));
+ add(lead,headline,el('p',rank[0]?.settled>0?rank[0].region+' leads mapped regions':'No mapped settlements','small'));p.append(lead);
+ const rows=el('div',null,'fx-reg-rows');p.append(rows);
+ for(const r of [...rank,...(unknown?[unknown]:[])]){
+  const label=r.region==='Unknown'?'Unknown / multi-region':r.region;
+  const item=el('div',null,'fx-reg-row'+(r.region==='Unknown'?' fx-reg-unknown':''));
+  const key=el('div',null,'fx-reg-key'), bar=el('progress',null,'fx-reg-bar');
+  add(key,el('span',label),el('strong',num(r.settled)+' · '+share(r.settled)));
+  bar.max=Math.max(j.total,1);bar.value=r.settled;bar.setAttribute('aria-label',label+' share of indexed settlements');
+  add(item,key,bar);rows.append(item);
+ }
+ const missing=j.missing>0?' · '+num(j.missing)+' miners without settlement stats':'';
+ p.append(el('p',share(j.mapped)+' mapped · Directory checked '+when(geoSnapshot.at)+missing,'small'));
+}
 const geoPins={'North America':[125,65],'Europe':[340,51],'Asia':[543,59],'Oceania':[595,166]};
 let geoSnapshot=null,geoBusy=false,geoError=false;
 function renderGeo(){
@@ -75,7 +110,7 @@ async function refreshGeo(){
   const j=await r.json();if(!Array.isArray(j.regions)||!Number.isSafeInteger(j.total)||!Number.isFinite(j.at))throw Error();
   geoSnapshot=j;geoError=false;
  }catch{geoSnapshot=null;geoError=true;}
- finally{geoBusy=false;renderGeo();}
+ finally{geoBusy=false;renderGeo();renderGeoJobs();}
 }
 
 const network=section('Network job activity','Source: Changes in FLOPScan’s indexed Testnet channel totals. They can lag or be revised; “opened” is on-chain demand, not a request reaching a GPU.');
@@ -293,10 +328,27 @@ function drawFlowRows(target,snapshot){
  const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
  target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded = timed out and refunded. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
+function drawCompletedHistory(target,j){
+ const box=el('div',null,'card fx-completed-history');
+ const heading=el('div',null,'fx-flow-head'), openHistory=el('a','See settled jobs');
+ openHistory.href='#jobs-title';
+ openHistory.addEventListener('click',()=>document.getElementById('settled')?.click());
+ add(heading,el('strong','All indexed paid jobs'),openHistory);box.append(heading);
+ const stats=j?.channels?.completedHistory;
+ if(!Number.isSafeInteger(stats?.count)||stats.count<0||!Number.isFinite(stats.paid)||stats.paid<0){
+  box.append(el('p','Completed-job totals unavailable.','warn'));target.append(box);return;
+ }
+ const cards=el('div',null,'fx-geo-grid');
+ for(const [label,value] of [['Completed and paid',num(stats.count)],['Gross test FLOP paid',num(stats.paid)]]){
+  const card=el('div');add(card,el('strong',value,'money'),el('p',label,'label'));cards.append(card);
+ }
+ add(box,cards,el('p','Finalized FLOPScan history through '+when(j.at)+' · Before fees · Older completions stay in these totals.','small'));
+ target.append(box);
+}
 function showFlow(j){
  const p=flow.body;p.replaceChildren();flowMap=map(p);
  p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
- p.append(el('h3','Recent job flow'));
+ p.append(el('h3','Recent job flow'));drawCompletedHistory(p,j);
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
  const c=j?.channels;p.append(el('h3','Last 24 completed hours'));
  if(!c){p.append(el('p',U,'warn'));return;}
@@ -404,4 +456,4 @@ async function refreshFlow(){
  finally{drawFlowRows(flowCurrent,flowSnapshot);pulseFlow();flowBusy=false;}
 }
 if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderSlots(globalThis.FLOP_PREVIEW_STATUS);renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
-else {showFlow(null);refresh();refreshFlow();renderNetwork(null);refreshNetwork();renderGeo();refreshGeo();setInterval(refreshGeo,300000);setInterval(refreshNetwork,NETWORK_STEP);addEventListener('flop-refresh',()=>{refresh();refreshFlow();refreshNetwork();refreshGeo();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();refreshNetwork();refreshGeo();}});}
+else {showFlow(null);refresh();refreshFlow();renderNetwork(null);refreshNetwork();renderGeo();renderGeoJobs();refreshGeo();setInterval(refreshGeo,300000);setInterval(refreshNetwork,NETWORK_STEP);addEventListener('flop-refresh',()=>{refresh();refreshFlow();refreshNetwork();refreshGeo();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();refreshNetwork();refreshGeo();}});}

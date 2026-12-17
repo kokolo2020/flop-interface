@@ -59,3 +59,15 @@ test('hourly chart only plots known positive finalized activity without a covera
  const partial=summarizeChannels([indexed,{...indexed,channelId:'missing-amount',minerPaid:null}],anchor);
  assert.deepEqual([partial.buckets[23].paid,partial.buckets[23].opened],[5,2]);
 });
+
+test('completed history counts paid jobs older than the live window, not refunds or best-head rows',()=>{
+ const at=Date.UTC(2026,11,17,10), block=10000;
+ const settled=(id,h,amount,head='finalized')=>({status:'settled',channelId:id,
+  observationHead:head,minerPaid:amount,settlement:{timestamp:at-h*3600000,blockNumber:9000}});
+ const rows=[settled('old',72,'3000000000000000000'),settled('recent',0.1,'2500000000000000000'),
+  settled('zero',1,'0'),settled('unfinalized',0.1,'9000000000000000000','best'),
+  {status:'timedout',observationHead:'finalized',minerPaid:'9000000000000000000'}];
+ const summary=summarizeChannels(rows,{at,block});
+ assert.deepEqual(summary.completedHistory,{count:2,paid:5.5});
+ assert.equal(summarizeChannels([...rows,settled('bad',2,null)],{at,block}).completedHistory,null);
+});
