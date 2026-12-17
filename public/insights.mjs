@@ -36,7 +36,15 @@ const style=el('style',`
 .fx-hosts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px;margin-top:12px}
 .fx-hosts-grid .card{padding:11px;overflow-wrap:anywhere}.fx-hosts-grid .card p{margin:4px 0 0}
 .fx-hosts-grid a{color:var(--cyan)}
-.fx-geo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:10px 0}.fx-geo-grid .card{padding:10px}
+.fx-geo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:10px 0}.fx-geo-grid .card{padding:10px}.fx-geo-grid button{text-align:left}
+.fx-geo-grid button[aria-pressed=true]{background:#233e57;color:var(--text)}
+.fx-map .fx-reg-marker{cursor:pointer}.fx-map .fx-reg-marker:focus-visible circle,.fx-map .fx-reg-marker[aria-pressed=true] circle{stroke:white;stroke-width:4}
+.fx-geo-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.fx-geo-controls input{min-height:44px;min-width:0;flex:1 1 180px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.fx-geo-results{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.fx-geo-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.fx-geo-entry p{margin:0}.fx-geo-nav{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:10px}
+.fx-geo-basis{color:var(--muted);font-size:.76rem}.fx-geo-entry a{color:var(--cyan)}
 .fx-scroll{overflow-x:auto}.fx-deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
 .fx-chart{width:100%;height:auto;display:block}.fx-chart text{fill:var(--muted);font:12px system-ui}
 .fx-chart .line{fill:none;stroke:var(--mint);stroke-width:2.5}.fx-chart .bar{fill:#4a92c3}
@@ -60,7 +68,8 @@ function section(title,source){
  add(s,el('h2',title),body,el('p',source,'small'));root.append(s);return {s,body};
 }
 const flow=section('Hourly activity and job flow','Source: Finalized channels indexed by FLOPScan. The chart uses 24 completed Bangkok clock hours; “In” means on-chain open, not arrival at the GPU.');
-const geo=section('Miner locations','Source: Public Hayes FLOP Tribe directory. Regions are declared by each pool, not verified GPU sites. Unclear or cross-region entries are counted as Unknown. This is not the entire Testnet.');
+const geo=section('Miner locations','Source: Hayes FLOP Tribe’s public directory and linked operator reports. The map covers every listed miner, not the entire Testnet. Pool regions are estimates; ambiguous or cross-region miners are left unplaced.');
+geo.s.id='miner-locations';
 const geoJobs=section('Settled jobs by region · Last 6h','Source: Hayes FLOP Tribe’s indexed settlements, grouped by miners’ declared pool region. Unknown includes multi-region pools. These aren’t verified GPU locations, buyer origins, or all Testnet jobs.');
 // Rank only positive, single-region totals. Equal totals share a rank.
 function regionLeaders(summary){
@@ -122,10 +131,65 @@ function renderGeoJobs(){
  p.append(el('p',share(j.mapped)+' mapped · Directory checked '+when(geoSnapshot.at)+missing,'small'));
 }
 const geoPins={'North America':[125,65],'Europe':[340,51],'Asia':[543,59],'Oceania':[595,166]};
-let geoSnapshot=null,geoBusy=false,geoError=false;
+let geoSnapshot=null,geoBusy=false,geoError=false,geoSelected=null,geoPage=0,geoQuery='';
+const GEO_PAGE_SIZE=12;
+function visibleGeoRows(directory,selection,query){
+ const q=query.trim().toLowerCase();
+ return directory.filter(r=>{
+  const matchRegion=selection==='All'||(selection==='Unknown'?!r.region:r.region===selection);
+  return matchRegion&&(!q||[r.name,r.pool,r.address,r.location,r.region].some(v=>typeof v==='string'&&v.toLowerCase().includes(q)));
+ });
+}
+function renderGeoDirectory(p,directory){
+ p.replaceChildren();
+ if(!geoSelected)return;
+ if(!Array.isArray(directory)){p.append(el('p','Miner location list unavailable.','warn'));return;}
+ const title=geoSelected==='All'?'All listed miners':geoSelected==='Unknown'?'Unknown / multi-region':geoSelected;
+ const heading=el('h3',title);heading.style.margin='0 0 8px';
+ const input=el('input');input.type='search';input.value=geoQuery;input.placeholder='Miner, pool, wallet or location';
+ input.setAttribute('aria-label','Search '+title);
+ const close=el('button','Close list');close.type='button';
+ close.onclick=()=>{const previous=geoSelected;geoSelected=null;geoQuery='';geoPage=0;renderGeo();
+  const button=Array.from(geo.body.querySelectorAll('button[data-geo-region]')).find(b=>b.dataset.geoRegion===previous);
+  button?.focus();};
+ const ctl=el('div',null,'fx-geo-controls'), results=el('div');
+ add(ctl,input,close);add(p,heading,ctl,results);
+ function display(moveFocus=false){
+  results.replaceChildren();
+  const matched=visibleGeoRows(directory,geoSelected,geoQuery);
+  const pages=Math.max(1,Math.ceil(matched.length/GEO_PAGE_SIZE));
+  geoPage=Math.min(geoPage,pages-1);const start=geoPage*GEO_PAGE_SIZE;
+  const counter=el('p',matched.length?(num(start+1)+'–'+num(Math.min(start+GEO_PAGE_SIZE,matched.length))+' of '+num(matched.length)):'No matching miners','small');
+  counter.setAttribute('role','status');counter.tabIndex=-1;results.append(counter);
+  for(const r of matched.slice(start,start+GEO_PAGE_SIZE)){
+   const entry=el('div',null,'fx-geo-entry'), who=el('div'), where=el('div');
+   const wallet=el('p',r.address.slice(0,7)+'…'+r.address.slice(-5),'fx-geo-basis');wallet.title=r.address;
+   add(who,el('strong',r.name),el('p',r.pool,'small'),wallet);
+   const basis=r.basis==='reported'?'Operator-reported GPU location':r.basis==='pool'?'Estimate from pool region':'No reliable single-region estimate';
+   const mark=el('p',basis,'fx-geo-basis');
+   add(where,el('strong',r.location??'Unknown / multi-region'),mark);
+   if(r.basis==='reported'&&r.source){const a=el('a','Source','small');a.href=r.source;a.target='_blank';a.rel='noopener noreferrer';where.append(a);}
+   add(entry,who,where);results.append(entry);
+  }
+  if(pages>1){
+   const footer=el('div',null,'fx-geo-nav'), back=el('button','Previous'),next=el('button','Next');
+   back.type=next.type='button';back.disabled=geoPage===0;next.disabled=geoPage===pages-1;
+   back.onclick=()=>{geoPage--;display(true);};next.onclick=()=>{geoPage++;display(true);};
+   add(footer,back,el('span','Page '+num(geoPage+1)+' of '+num(pages),'small'),next);results.append(footer);
+  }
+  if(moveFocus)counter.focus();
+ }
+ input.oninput=()=>{geoQuery=input.value;geoPage=0;display();};
+ display();
+}
+function chooseGeo(region){
+ geoSelected=region;geoQuery='';geoPage=0;renderGeo();
+ geo.body.querySelector('.fx-geo-controls input')?.focus();
+}
+
 function renderGeo(){
  const p=geo.body;p.replaceChildren();
- const m=svg('svg',{viewBox:'0 0 720 215',role:'img','aria-label':'Approximate miner counts by declared pool region. Your miner is marked separately in Spain.'},el('div',null,'fx-map'));
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Spain.'},el('div',null,'fx-map'));
  p.append(m.parentNode);
  for(const d of continents)svg('path',{d,class:'land'},m);
  const own=svg('g',{},m);
@@ -135,7 +199,11 @@ function renderGeo(){
  if(geoError){p.append(el('p','Directory counts unavailable. Spain marker is from your reported host location.','warn'));return;}
  if(!geoSnapshot){p.append(el('p','Loading miner directory…','small'));return;}
  const j=geoSnapshot;
- add(p,el('p',num(j.total)+' other miners listed · '+num(j.ready)+' ready · '+num(j.mapped)+' mapped','small'));
+ const unplaced=j.total-j.mapped;
+ const all=el('button','Browse all '+num(j.total));all.type='button';all.dataset.geoRegion='All';
+ all.setAttribute('aria-pressed',String(geoSelected==='All'));all.onclick=()=>chooseGeo('All');
+ const mapHeader=el('div',null,'fx-flow-head');
+ add(mapHeader,el('p',num(j.mapped)+' mapped · '+num(unplaced)+' unplaced. Select a map marker to see its miners.','small'),all);p.append(mapHeader);
  const grid=el('div',null,'fx-geo-grid');p.append(grid);
  const ranked=regionLeaders(j.settlements6h);
  for(const r of j.regions){
@@ -143,14 +211,22 @@ function renderGeo(){
   if(pin&&r.total>0){
    const [cx,cy]=pin, label=r.region+': '+num(r.total)+' listed, '+num(r.ready)+' ready';
    const place=ranked?.ranks[r.region];
-   const g=svg('g',{class:'fx-reg-marker'+(place>=1&&place<=3?' fx-reg-rank-'+place:'')},m);
+   const g=svg('g',{class:'fx-reg-marker'+(place>=1&&place<=3?' fx-reg-rank-'+place:''),role:'button',tabindex:0,
+    'aria-label':label,'aria-pressed':String(geoSelected===r.region)},m);
+   g.onclick=()=>chooseGeo(r.region);
+   g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chooseGeo(r.region);}};
    svg('circle',{cx,cy,r:Math.min(23,12+Math.sqrt(r.total)/2.2)},g);
    svg('text',{x:cx,y:cy+5,'text-anchor':'middle',style:'stroke-width:2'},g,num(r.total));
    svg('title',{},g,label+(place>=1&&place<=3?' · #'+place+' for six-hour settlements among mapped regions':''));
   }
-  const card=el('div',null,'card');add(card,el('strong',r.region),el('p',num(r.total)+' listed · '+num(r.ready)+' ready','small'));grid.append(card);
+  const card=el('button',null,'card');card.type='button';card.dataset.geoRegion=r.region;
+  card.setAttribute('aria-pressed',String(geoSelected===r.region));card.onclick=()=>chooseGeo(r.region);
+  add(card,el('strong',r.region==='Unknown'?'Unknown / multi-region':r.region),el('p',num(r.total)+' listed · '+num(r.ready)+' ready','small'));grid.append(card);
  }
- p.append(el('p','Directory snapshot '+when(j.at)+'. Map numbers count miners; gold, mint, and blue mark the top three regions by six-hour settled jobs.','small'));
+ if(geoSelected){
+  const matches=el('div',null,'fx-geo-results');p.append(matches);renderGeoDirectory(matches,j.directory);
+ }
+ p.append(el('p','Directory snapshot '+when(j.at)+'. Markers are regional clusters, not exact coordinates. Gold, mint and blue rank mapped regions by six-hour settled jobs.','small'));
 }
 async function refreshGeo(){
  if(document.hidden||geoBusy)return;geoBusy=true;

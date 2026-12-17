@@ -41,3 +41,26 @@ test('six-hour source gaps or unreconciled counts are unavailable, not zero',()=
  const partial=summarizeMinerRegions({...feed,statsWindowHours:24,fleetSettled6h:12,miners:[{...m[0],settled6h:null},...m.slice(1)]},own,now);
  assert.equal(partial.settlements6h.missing,1);
 });
+
+test('directory includes each other miner once with separate evidence and safe public fields',()=>{
+ const reported='5Dc1VxW6Aerd9zcF8MDgcgJCpvddGnhCbQuU3MqyEJWKxKaj';
+ const rows=[...miners,{miner:reported,name:'bn-tn64',poolName:'Brilliant Nodes',poolRegion:'US',ready:true,
+  endpoint:'not included in the location list'}];
+ const j=summarizeMinerRegions({...feed,totalCount:rows.length,miners:rows},own,now);
+ assert.equal(j.directory.length,j.total);
+ assert.equal(j.directory.filter(r=>r.region).length,j.mapped);
+ assert.equal(j.directory.some(r=>r.address===own),false);
+ assert.equal(j.directory.filter(r=>r.address===a).length,1);
+ assert.equal(j.directory.find(r=>r.address===a).basis,'pool');
+ assert.equal(j.directory.find(r=>r.address===b).location,null);
+ const item=j.directory.find(r=>r.address===reported);
+ assert.deepEqual([item.basis,item.region,item.location,item.endpoint],['reported','North America','Washington, U.S.',undefined]);
+});
+
+test('duplicate records with conflicting regions stay unplaced',()=>{
+ const j=summarizeMinerRegions({...feed,totalCount:3,miners:[
+  {miner:a,poolRegion:'US',ready:false},{miner:a,poolRegion:'EU',ready:true},{miner:a,poolRegion:'US',ready:true}
+ ]},own,now);
+ assert.equal(j.directory[0].basis,'unknown');
+ assert.equal(j.mapped,0);
+});

@@ -75,3 +75,20 @@ test('region highlights exclude unknown and zero, handle ties, and reject incomp
  ctx.sample.regions[1].settled=null;
  assert.equal(runInNewContext('regionLeaders(sample)',ctx),null);
 });
+
+test('map drill-down searches all miners and isolates unplaced entries',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('function visibleGeoRows('),end=source.indexOf('function renderGeoDirectory(',start);
+ const directory=[
+  {name:'Min 1',pool:'Pool A',address:'ABC8',region:'Europe',location:'France'},
+  {name:'Min 2',pool:'Pool B',address:'XYZ7',region:null,location:null},
+  {name:'Min 3',pool:'Pool B',address:'XYZ9',region:'Asia',location:'Japan'}
+ ];
+ const ctx={directory};runInNewContext(source.slice(start,end),ctx);
+ const get=(region,q)=>runInNewContext('visibleGeoRows(directory,'+JSON.stringify(region)+','+JSON.stringify(q)+').map(x=>x.address).join()',ctx);
+ assert.equal(get('All',''),'ABC8,XYZ7,XYZ9');
+ assert.equal(get('Unknown',''),'XYZ7');
+ assert.equal(get('Europe','pool b'),'');
+ assert.equal(get('All','  JaPaN  '),'XYZ9');
+ assert.equal(get('All','abc8'),'ABC8');
+});
