@@ -73,3 +73,19 @@ test('last hour uses finalized settlement and voucher cutoffs without changing l
   assert.equal(rewards.windows[0].avgSettlementMs,60_000);
   assert.deepEqual(vouchers.windows.map(({h,delta})=>[h,delta]),[[1,1800],[6,10800],[12,21600],[24,43200]]);
 });
+
+test('network snapshot preserves settlement counts when openings are old and timeouts unavailable', async t => {
+  const observed=Date.now()-600_000;
+  const channelId='0x'+'a'.repeat(64);
+  t.mock.method(globalThis,'fetch',async url=>{
+    const status=new URL(url).searchParams.get('status');
+    if(status==='timedout')throw Error('fixture: request unavailable');
+    const opened={channelId,status:'open',openedAt:observed};
+    const paid={...opened,status:'settled',observationHead:'finalized',settlement:{timestamp:observed+590_000}};
+    return Response.json({data:[status?paid:opened],pagination:{total:1}});
+  });
+  const r=await createDashboardHandler(env)(new Request(base+'/api/network-flow'));
+  assert.equal(r.status,200);
+  const j=await r.json();
+  assert.deepEqual([j.observed,j.opened,j.settled,j.timedout,j.latestPaid],[observed,1,1,null,observed+590_000]);
+});

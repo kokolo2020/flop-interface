@@ -40,12 +40,15 @@ const flow=section('Hourly activity and job flow','Source: Finalized channels in
 const network=section('Network job activity','Source: Changes in FLOPScan’s indexed Testnet channel totals. They can lag or be revised; “opened” is on-chain demand, not a request reaching a GPU.');
 const NETWORK_STEP=60000, NETWORK_MAX_GAP=150000, NETWORK_HISTORY=7200000, NETWORK_KEY='flop-network-observations-v1';
 const networkKeys=['opened','settled','timedout'];
-const validNetwork=x=>x&&Number.isSafeInteger(x.at)&&Number.isSafeInteger(x.observed)&&networkKeys.every(k=>Number.isSafeInteger(x[k])&&x[k]>=0);
+const validNetworkTotal=v=>Number.isSafeInteger(v)&&v>=0;
+const validNetwork=x=>x&&Number.isSafeInteger(x.at)&&networkKeys.some(k=>validNetworkTotal(x[k]))&&networkKeys.every(k=>x[k]===null||validNetworkTotal(x[k]));
 function networkIntervals(points){
  return points.slice(1).map((b,i)=>{
   const a=points[i], dt=b.at-a.at;
-  if(dt<45000||dt>NETWORK_MAX_GAP||b.observed<=a.observed||networkKeys.some(k=>b[k]<a[k]))return null;
-  return {at:b.at,...Object.fromEntries(networkKeys.map(k=>[k,(b[k]-a[k])*60000/dt]))};
+  if(dt<45000||dt>NETWORK_MAX_GAP)return null;
+  // A flat count can also be a stalled index; without an independent indexed
+  // watermark only a positive, comparable change can be shown as a rate.
+  return {at:b.at,...Object.fromEntries(networkKeys.map(k=>[k,validNetworkTotal(a[k])&&validNetworkTotal(b[k])&&b[k]>a[k]?(b[k]-a[k])*60000/dt:null]))};
  });
 }
 let networkPoints=[],networkBusy=false, networkFailed=false;
@@ -62,11 +65,12 @@ function renderNetwork(snapshot){
  const deck=el('div',null,'fx-deck');p.append(deck);
  const labels={opened:'In · Opened',settled:'Out · Settled',timedout:'Out · Timed out'};
  for(const k of networkKeys){
-  const card=el('div',null,'card');add(card,el('strong',labels[k]),el('p',last?num(last[k])+' / min':'unavailable','small'));deck.append(card);
+  const card=el('div',null,'card');add(card,el('strong',labels[k]),el('p',Number.isFinite(last?.[k])?num(last[k])+' / min':'unavailable','small'));deck.append(card);
  }
- if(!last)p.append(el('p','Keep this tab open for a minute to measure a rate. Gaps and revised counters are not counted as zero.','small'));
+ if(!last)p.append(el('p','Keep this tab open for a minute to measure a rate.','small'));
+ p.append(el('p','Flat, revised, or unavailable counters show as gaps; they do not confirm zero jobs.','small'));
  const colors={opened:'var(--cyan)',settled:'var(--mint)',timedout:'var(--warning)'};
- const available=intervals.filter(Boolean);
+ const available=intervals.filter(v=>v&&networkKeys.some(k=>Number.isFinite(v[k])));
  if(available.length){
   const width=720,height=160,x0=46,x1=700,y0=124;
   const from=networkPoints[0].at,to=snapshot.at;
@@ -82,19 +86,19 @@ function renderNetwork(snapshot){
   for(const k of networkKeys){
    let prev=null;
    for(const point of intervals){
-    if(point){
+    if(Number.isFinite(point?.[k])){
      if(prev)svg('line',{x1:xp(prev.at),x2:xp(point.at),y1:yp(prev[k]),y2:yp(point[k]),stroke:colors[k],'stroke-width':2.5},chart);
      const dot=svg('circle',{cx:xp(point.at),cy:yp(point[k]),r:3.5,fill:colors[k]},chart);
      svg('title',{},dot,when(point.at)+' · '+labels[k]+' '+num(point[k])+' / min');
     }
-    prev=point;
+    prev=Number.isFinite(point?.[k])?point:null;
    }
   }
   svg('text',{x:x0,y:151},chart,hh.format(from));
   svg('text',{x:x1,y:151,'text-anchor':'end'},chart,hh.format(to)+' ICT');
   const legend=el('p',null,'small');for(const k of networkKeys){const label=el('span','● '+labels[k]+'   ');label.style.color=colors[k];legend.append(label);}p.append(legend);
  }
- p.append(el('p','Explorer checked '+when(snapshot.at)+' · Most recent indexed open '+when(snapshot.observed)+' · Last observed finalized settlement '+when(snapshot.latestPaid),'small'));
+ p.append(el('p','Explorer checked '+when(snapshot.at)+' · Latest sampled open '+when(snapshot.observed)+' · Latest sampled finalized settlement '+when(snapshot.latestPaid),'small'));
  p.append(el('p','Samples once a minute while this tab is visible. This browser keeps up to two hours of observations.','small'));
 }
 async function refreshNetwork(){
