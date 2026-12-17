@@ -89,3 +89,31 @@ test('network snapshot preserves settlement counts when openings are old and tim
   const j=await r.json();
   assert.deepEqual([j.observed,j.opened,j.settled,j.timedout,j.latestPaid],[observed,1,1,null,observed+590_000]);
 });
+
+test('miner worker badge uses only the configured address’s public version', async t => {
+  const at=Date.now()-5000;
+  const expected='/api/miners/'+env.FLOP_MINER_ADDRESS;
+  t.mock.method(globalThis,'fetch',async target=>{
+    const url=new URL(target);
+    assert.equal(url.origin,'https://testnet.flopscan.io');
+    assert.equal(url.pathname,expected);
+    return Response.json({address:env.FLOP_MINER_ADDRESS,workerBuild:{status:'reported',version:'0.1.745',reportedAt:at,revision:'omitted'}});
+  });
+  assert.ok(config.path.includes('/api/miner-build'));
+  const handler=createDashboardHandler(env);
+  const r=await handler(new Request(base+'/api/miner-build'));
+  assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{version:'v0.1.745',reportedAt:at});
+  const html=await handler(new Request(base)).then(r=>r.text());
+  assert.match(html,/id="miner-build"/);
+  assert.match(html,/Miner worker version: unavailable/);
+  assert.match(html,/if\(!document.hidden\)minerBuild\(\)/);
+});
+
+test('missing or mismatched public miner records never imply a worker version', async t => {
+  const other={...env,FLOP_MINER_ADDRESS:'5'+'B'.repeat(47)};
+  t.mock.method(globalThis,'fetch',async ()=>Response.json({address:env.FLOP_MINER_ADDRESS,workerBuild:{status:'reported',version:'0.1.745'}}));
+  const r=await createDashboardHandler(other)(new Request(base+'/api/miner-build'));
+  assert.equal(r.status,502);
+  assert.deepEqual(await r.json(),{error:'Miner worker version unavailable'});
+});

@@ -1,7 +1,7 @@
 import worker from '../../worker.mjs';
 
 export const config = {
-  path: ['/', '/api/balances', '/api/jobs', '/api/rewards', '/api/voucher-windows', '/api/insights', '/api/job-flow', '/api/network-flow', '/api/miner-regions', '/api/peer-miners']
+  path: ['/', '/api/balances', '/api/jobs', '/api/rewards', '/api/voucher-windows', '/api/insights', '/api/job-flow', '/api/network-flow', '/api/miner-regions', '/api/miner-build', '/api/peer-miners']
 };
 
 export function createDashboardHandler(env) {
