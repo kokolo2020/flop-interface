@@ -64,3 +64,14 @@ test('network rates keep independently advancing series and do not infer zero',(
  run({...b,opened:null},{at:160000,opened:null,settled:12,timedout:2});
  run({...a,at:160000},{at:160000,opened:null,settled:null,timedout:null});
 });
+
+test('region highlights exclude unknown and zero, handle ties, and reject incomplete data',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('function regionLeaders('),end=source.indexOf('const hosts=section',start);
+ const ctx={sample:{total:100,mapped:40,regions:[{region:'Unknown',settled:60},{region:'Asia',settled:15},{region:'Oceania',settled:0},{region:'Europe',settled:15},{region:'North America',settled:10}]}};
+ runInNewContext(source.slice(start,end),ctx);
+ assert.deepEqual(JSON.parse(runInNewContext('JSON.stringify(regionLeaders(sample).ranks)',ctx)),{Asia:1,Europe:1,'North America':2});
+ assert.equal(runInNewContext('regionLeaders(sample).unknown.settled',ctx),60);
+ ctx.sample.regions[1].settled=null;
+ assert.equal(runInNewContext('regionLeaders(sample)',ctx),null);
+});
