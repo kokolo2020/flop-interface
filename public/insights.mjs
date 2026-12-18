@@ -316,6 +316,30 @@ async function refreshNetwork(){
  finally{networkBusy=false;}
 }
 
+const fees=section('Fees paid','Source: Finalized on-chain transaction fees paid by your miner wallet, including evidence submissions and charged failures. Excludes GPU rental.');
+root.prepend(fees.s);
+fees.body.textContent=U;
+let feesBusy=false;
+async function refreshFees(){
+ if(document.hidden||feesBusy)return;
+ feesBusy=true;
+ try{
+  const r=await read('/api/fees');
+  if(!r.ok)throw Error();
+  const next=await r.json();
+  if(!Array.isArray(next.windows)||!Number.isSafeInteger(next.at))throw Error();
+  const fmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
+  const cards=el('div',null,'fx-geo-grid');
+  for(const w of next.windows){
+   const label={'1h':'Last 1h','6h':'Last 6h',Canada:'Since Canada switch'}[w.key];
+   if(!label)continue;
+   const v=typeof w.paid==='string'&&/^\d+$/.test(w.paid)?Number(w.paid)/1e18:null;
+   const card=el('div');add(card,el('strong',v===null?U:v>0&&v<0.000001?'<0.000001':fmt.format(v),'money'),el('p',label+' · test FLOP','label'));cards.append(card);
+  }
+  fees.body.replaceChildren(cards,el('p', 'Finalized through '+when(next.at)+(next.since?' · Fees counted by transaction time since '+when(next.since):''),'small'));
+ }catch{fees.body.textContent=U;}finally{feesBusy=false;}
+}
+
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
 const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
 const peers=section('Compare with other miners','Source: FLOPScan finalized per-miner channel payments; ratios compare gross paid FLOP over the same rolling window.');
@@ -564,6 +588,7 @@ let busy=false, statusSeen=false;
 async function refresh(){
  if(document.hidden||busy)return;
  busy=true;
+ refreshFees();
  await Promise.allSettled([
   (async()=>{try{const r=await read('/api/insights');if(!r.ok)throw Error();apply(await r.json());}catch{apply(null);}})(),
   (async()=>{try{
