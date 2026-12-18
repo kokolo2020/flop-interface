@@ -65,6 +65,15 @@ export function summarizeChannels(rows, anchor) {
   // This snapshot is independent of the 15-minute live table. Callers pass
   // the stable, complete explorer history; paid rows must have valid metadata.
   const lifetimePaid = paidComplete ? settled.filter(r=>BigInt(r.minerPaid)>0n) : null;
-  const completedHistory = lifetimePaid===null?null:{count:lifetimePaid.length,paid:gross(lifetimePaid)};
+  let lowest=null,highest=null;
+  for(const r of lifetimePaid??[]){
+    const value=BigInt(r.minerPaid);
+    if(!lowest||value<BigInt(lowest.minerPaid))lowest=r;
+    if(!highest||value>BigInt(highest.minerPaid))highest=r;
+  }
+  const payout=r=>r?{paid:amount(BigInt(r.minerPaid)),at:r.settlement.timestamp}:null;
+  const completedHistory = lifetimePaid===null?null:{
+    count:lifetimePaid.length,paid:gross(lifetimePaid),lowest:payout(lowest),highest:payout(highest)
+  };
   return {buckets,windows,completedHistory,pairs:jobFlow(rows,anchor).slice(0,30)};
 }

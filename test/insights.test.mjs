@@ -68,6 +68,7 @@ test('completed history counts paid jobs older than the live window, not refunds
   settled('zero',1,'0'),settled('unfinalized',0.1,'9000000000000000000','best'),
   {status:'timedout',observationHead:'finalized',minerPaid:'9000000000000000000'}];
  const summary=summarizeChannels(rows,{at,block});
- assert.deepEqual(summary.completedHistory,{count:2,paid:5.5});
+ assert.deepEqual(summary.completedHistory,{count:2,paid:5.5,lowest:{paid:2.5,at:at-360000},highest:{paid:3,at:at-72*3600000}});
+ assert.deepEqual(summarizeChannels([rows[2]],{at,block}).completedHistory,{count:0,paid:0,lowest:null,highest:null});
  assert.equal(summarizeChannels([...rows,settled('bad',2,null)],{at,block}).completedHistory,null);
 });

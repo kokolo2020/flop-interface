@@ -316,28 +316,6 @@ async function refreshNetwork(){
  finally{networkBusy=false;}
 }
 
-const rangeTarget=document.getElementById('free-range');
-let rangeBusy=false;
-async function refreshBalanceRange(){
- if(document.hidden||!rangeTarget||rangeBusy)return;
- rangeBusy=true;
- try{
-  const r=await read('/api/balance-range');
-  if(!r.ok)throw Error();
-  const b=await r.json(), today=Math.floor((Date.now()+7*H)/(24*H))*24*H-7*H;
-  const valid=x=>Number.isFinite(x?.free)&&x.free>=0&&Number.isSafeInteger(x.at)&&x.at>=today&&x.at<=b.at;
-  if(b.start!==today||!Number.isSafeInteger(b.at)||b.at<today||
-     !valid(b.low)||!valid(b.high)||b.high.free<b.low.free)throw Error();
-  const line=(label,x)=>{
-   const row=el('div');
-   add(row,el('strong',label+' '+num(x.free)),el('span',' · '+hh.format(x.at)+' ICT'));
-   return row;
-  };
-  rangeTarget.replaceChildren(el('div','Today’s observed range'),line('Low',b.low),line('High',b.high),
-   el('div','Finalized hourly balances and latest reading.'));
- }catch{rangeTarget.textContent='Today’s high / low: '+U;}
- finally{rangeBusy=false;}
-}
 const fees=section('Fees paid','Source: Finalized on-chain transaction fees paid by your miner wallet, including evidence submissions and charged failures. Excludes GPU rental.');
 root.prepend(fees.s);
 fees.body.textContent=U;
@@ -523,6 +501,17 @@ function drawCompletedHistory(target,j){
  for(const [label,value] of [['Completed and paid',num(stats.count)],['Gross test FLOP paid',num(stats.paid)]]){
   const card=el('div');add(card,el('strong',value,'money'),el('p',label,'label'));cards.append(card);
  }
+ if(stats.count>0){
+  const payoutFmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
+  for(const [label,x] of [['Highest paid settlement',stats.highest],['Lowest paid settlement',stats.lowest]]){
+   const ok=Number.isFinite(x?.paid)&&x.paid>0&&Number.isSafeInteger(x.at)&&x.at<=j.at;
+   const value=ok?(x.paid<0.000001?'<0.000001':payoutFmt.format(x.paid)):U;
+   const card=el('div');
+   add(card,el('strong',value,'money'),el('p',label,'label'));
+   if(ok)card.append(el('p',when(x.at),'small'));
+   cards.append(card);
+  }
+ }
  add(box,cards,el('p',(j.jobSince?'Opened since '+when(j.jobSince)+' · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
  target.append(box);
 }
@@ -610,7 +599,6 @@ let busy=false, statusSeen=false;
 async function refresh(){
  if(document.hidden||busy)return;
  busy=true;
- refreshBalanceRange();
  refreshFees();
  await Promise.allSettled([
   (async()=>{try{const r=await read('/api/insights');if(!r.ok)throw Error();apply(await r.json());}catch{apply(null);}})(),

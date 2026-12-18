@@ -155,25 +155,3 @@ test('Canada dashboard hides jobs opened before cutover even if they closed afte
   assert.equal(rewards.windows[0].paid,3);
   assert.equal(rewards.windows[0].count,1);
 });
-
-test('observed free FLOP range samples Bangkok midnight, completed hours and latest finalized block', async t => {
-  const start=Date.UTC(2026,11,18,17), at=start+9_000_000, block=200000;
-  const hash=n=>'0x'+n.toString(16).padStart(64,'0');
-  const le=(n,len)=>'0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
-  const amounts={195500:30,197300:10,199100:50,200000:40};
-  t.mock.method(globalThis,'fetch',async (_,init)=>Response.json(JSON.parse(init.body).map(({id,method,params})=>{
-    const n=Number(BigInt(params.at(-1)??0));
-    let result;
-    if(method==='chain_getFinalizedHead')result=hash(block);
-    if(method==='chain_getBlockHash')result=n===0?'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800':hash(n);
-    if(method==='chain_getHeader')result={number:'0x'+n.toString(16)};
-    if(method==='state_getStorage')result=params[0].startsWith('0xf0c365')?le(at+(n-block)*2000,8):
-      '0x'+'00'.repeat(16)+le(BigInt(amounts[n])*10n**18n,16).slice(2);
-    return {id,result};
-  })));
-  const handler=createDashboardHandler({...env,FLOP_MINER_ADDRESS:'5'+'C'.repeat(47)});
-  const r=await handler(new Request(base+'/api/balance-range'));
-  assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{at,start,low:{at:start+3600000,free:10},high:{at:start+7200000,free:50},samples:4});
-  assert.match(await handler(new Request(base)).then(r=>r.text()),/id="free-range"/);
-});
