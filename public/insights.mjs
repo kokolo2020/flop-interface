@@ -11,6 +11,7 @@ const dur=v=>Number.isFinite(v)?num(v/60000)+' min':U;
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const add=(p,...xs)=>p.append(...xs);
 const style=el('style',`
+.fx-geo-controls[hidden],.fx-geo-nav[hidden]{display:none}
 #flop-extras table{border-collapse:collapse;width:100%;font-size:.9rem}
 #flop-extras th,#flop-extras td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 #flop-extras th{color:var(--muted);font-weight:650}
@@ -629,3 +630,61 @@ async function refreshFlow(){
 }
 if(globalThis.FLOP_PREVIEW){flowSnapshot=globalThis.FLOP_PREVIEW_FLOW;apply(globalThis.FLOP_PREVIEW);if(globalThis.FLOP_PREVIEW_STATUS){health.s.hidden=false;renderSlots(globalThis.FLOP_PREVIEW_STATUS);renderStatus(globalThis.FLOP_PREVIEW_STATUS,latest.block);}}
 else {showFlow(null);refresh();refreshFlow();renderNetwork(null);refreshNetwork();renderGeo();renderGeoJobs();refreshGeo();setInterval(refreshGeo,300000);setInterval(refreshNetwork,NETWORK_STEP);addEventListener('flop-refresh',()=>{refresh();refreshFlow();refreshNetwork();refreshGeo();});setInterval(refresh,180000);setInterval(refreshFlow,FLOW_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshFlow();refreshNetwork();refreshGeo();}});}
+const agentStats=section('Agent wallet stats · Last 24h','Source: FLOPScan’s finalized channels opened for this miner wallet, across hosts. One channel counts once. A wallet may be shared or automated; this does not identify a person or the cause of a refund.');
+agentStats.s.id='agent-wallet-stats';
+const agentDetails=el('details',null,'fx-hosts'), agentBody=el('div');
+add(agentDetails,el('summary','View agent wallets'),agentBody);agentStats.body.append(agentDetails);
+const agentLabel=el('p','Loading finalized channels…','small');
+agentLabel.setAttribute('role','status');
+const agentControls=el('div',null,'fx-geo-controls'),agentSearch=el('input'),agentSort=el('select'),agentRepeat=el('button','Repeat only');
+agentSearch.type='search';agentSearch.placeholder='Find a wallet';agentSearch.setAttribute('aria-label','Search agent wallets');
+agentSort.setAttribute('aria-label','Sort agent wallets');
+for(const [k,t] of [['opened','Most jobs'],['paid','Most FLOP paid'],['discarded','Most discarded'],['lastSeen','Most recent']]){
+ const o=el('option',t);o.value=k;agentSort.append(o);
+}
+agentRepeat.type='button';agentRepeat.setAttribute('aria-pressed','false');
+const agentRows=el('div',null,'fx-hosts-grid'),agentNav=el('div',null,'fx-geo-nav');
+const agentPrev=el('button','Previous'),agentNext=el('button','Next'),agentPageLabel=el('span',null,'small');
+add(agentNav,agentPrev,agentPageLabel,agentNext);add(agentControls,agentSearch,agentSort,agentRepeat);add(agentBody,agentLabel,agentControls,agentRows,agentNav);
+let agentSnapshot=null,agentPage=0,agentBusy=false,agentChecked=false,agentRepeatOnly=false;
+const agentPageSize=8;
+function drawAgents(){
+ const j=agentSnapshot;agentRows.replaceChildren();
+ agentControls.hidden=!j;agentNav.hidden=!j;
+ if(!j){agentLabel.textContent=agentChecked?'Agent stats unavailable. Use Refresh now to retry.':'Loading finalized channels…';return;}
+ agentLabel.textContent=num(j.totalJobs)+' opened · '+num(j.wallets.length)+' wallets · '+num(j.repeatWallets)+' repeat'+(j.unattributed?' · '+num(j.unattributed)+' missing wallet':'')+' · Checked '+when(j.at);
+ const q=agentSearch.value.trim().toLowerCase(),k=agentSort.value;
+ const results=j.wallets.filter(x=>(!agentRepeatOnly||x.opened>1)&&x.agent.toLowerCase().includes(q))
+  .sort((a,b)=>(b[k]??-1)-(a[k]??-1)||b.lastSeen-a.lastSeen||a.agent.localeCompare(b.agent));
+ const max=Math.max(0,Math.ceil(results.length/agentPageSize)-1);agentPage=Math.min(max,agentPage);
+ for(const x of results.slice(agentPage*agentPageSize,(agentPage+1)*agentPageSize)){
+  const card=el('article',null,'card'), account=el('a',x.agent.slice(0,8)+'…'+x.agent.slice(-6));
+  account.href='https://testnet.flopscan.io/account/'+encodeURIComponent(x.agent);account.target='_blank';account.rel='noreferrer';account.title=x.agent;
+  add(card,account,el('p',num(x.paid)+(x.paid===null?'':' FLOP paid'),'tone'),
+   el('p',num(x.opened)+' opened · '+(x.paid===null?'unavailable':num(x.paidJobs))+' paid · '+num(x.settled)+' settled','small'),
+   el('p',num(x.discarded)+' discarded (refunded) · '+num(x.open)+' open'+(x.other?' · '+num(x.other)+' other':''),'small'),
+   el('p','Last opened '+when(x.lastSeen)+(x.brokerJobs?' · '+num(x.brokerJobs)+' known free-broker jobs':''),'small'));
+  if(/^0x[0-9a-f]{64}$/i.test(x.latestChannel??'')){const a=el('a','Latest job','small');a.href='https://testnet.flopscan.io/channels/'+x.latestChannel;a.target='_blank';a.rel='noreferrer';card.append(a);}
+  agentRows.append(card);
+ }
+ if(!results.length)agentRows.append(el('p',q?'No matching wallets.':agentRepeatOnly?'No wallet opened more than one channel in this window.':'No finalized channels opened in this window.','small'));
+ agentNav.hidden=results.length<=agentPageSize;
+ agentPageLabel.textContent=results.length?num(agentPage*agentPageSize+1)+'–'+num(Math.min(results.length,(agentPage+1)*agentPageSize))+' of '+num(results.length):'';
+ agentPrev.disabled=agentPage===0;agentNext.disabled=agentPage>=max;
+}
+agentSearch.oninput=agentSort.onchange=()=>{agentPage=0;drawAgents();};
+agentRepeat.onclick=()=>{agentRepeatOnly=!agentRepeatOnly;agentRepeat.setAttribute('aria-pressed',String(agentRepeatOnly));agentPage=0;drawAgents();};
+agentPrev.onclick=()=>{agentPage=Math.max(0,agentPage-1);drawAgents();};
+agentNext.onclick=()=>{agentPage++;drawAgents();};
+async function refreshAgentStats(){
+ if(document.hidden||!agentDetails.open||agentBusy)return;
+ agentBusy=true;
+ try{const r=await read('/api/agent-stats');if(!r.ok)throw Error();const j=await r.json();if(!Array.isArray(j.wallets))throw Error();agentSnapshot=j;}
+ catch{agentSnapshot=null;}
+ finally{agentChecked=true;agentBusy=false;drawAgents();}
+}
+agentDetails.addEventListener('toggle',refreshAgentStats);
+addEventListener('flop-refresh',refreshAgentStats);
+document.addEventListener('visibilitychange',refreshAgentStats);
+if(!globalThis.FLOP_PREVIEW)setInterval(refreshAgentStats,180000);
+requestAnimationFrame(()=>document.getElementById('jobs-title')?.closest('section')?.after(agentStats.s));

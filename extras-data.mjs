@@ -77,3 +77,34 @@ export function summarizeChannels(rows, anchor) {
   };
   return {buckets,windows,completedHistory,pairs:jobFlow(rows,anchor).slice(0,30)};
 }
+
+// The cohort is opened channels, not model turns. An unfinished or
+// unrecognized transition never counts as a refund or as a payment.
+export function summarizeAgents(rows,anchor,since) {
+ const {at,block}=anchor;
+ const relevant=rows.filter(r=>finalized(r)&&validTime(r.openedAt)&&r.openedAt>=since&&r.openedAt<=at&&validBlock(r.openedBlock)&&r.openedBlock<=block);
+ const seen=new Set(),agents=new Map();
+ let unattributed=0;
+ for(const r of relevant){
+  if(seen.has(r.channelId))continue;
+  seen.add(r.channelId);
+  const raw=r.agent;
+  if(typeof raw!=='string'||!(/^[1-9A-HJ-NP-Za-km-z]{47,49}$/.test(raw)||/^0x[0-9a-f]{64}$/i.test(raw))){unattributed++;continue;}
+  const agent=/^0x/i.test(raw)?raw.toLowerCase():raw;
+  const v=agents.get(agent)??{agent,opened:0,open:0,settled:0,paidJobs:0,discarded:0,other:0,lastSeen:0,brokerJobs:0,latestChannel:null,gross:0n,unknownPayment:false};
+  v.opened++;
+  if(r.openedAt>=v.lastSeen){v.lastSeen=r.openedAt;v.latestChannel=r.channelId;}
+  if(brokerSource(agent,r.openedBlock)==='free-broker')v.brokerJobs++;
+  const flow=jobFlow([r],anchor)[0];
+  if(flow?.state==='Completed'){
+   v.settled++;
+   if(flow.paid===null)v.unknownPayment=true;
+   else {const paid=BigInt(r.minerPaid);v.gross+=paid;if(paid>0n)v.paidJobs++;}
+  }else if(flow?.state==='Discarded')v.discarded++;
+  else if(flow?.state==='Incoming'||flow?.state==='Needs attention')v.open++;
+  else v.other++;
+  agents.set(agent,v);
+ }
+ const wallets=[...agents.values()].map(({gross,unknownPayment,...v})=>({...v,paid:unknownPayment?null:amount(gross)}));
+ return {at,since,totalJobs:seen.size,unattributed,repeatWallets:wallets.filter(v=>v.opened>1).length,wallets};
+}
