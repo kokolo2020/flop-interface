@@ -17,7 +17,7 @@ test('flow highlights new incoming and observed exit, not every initial row or d
  check('[{...b,state:"Completed"}]',[]);
 });
 
-test('live view expires completed jobs after 15 minutes without removing other states',()=>{
+test('live view expires completed jobs after 15 minutes and refunds after 5 minutes',()=>{
  const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
  const start=source.indexOf('const COMPLETED_VISIBLE_MS');
  const end=source.indexOf('function observeFlow',start);
@@ -26,11 +26,13 @@ test('live view expires completed jobs after 15 minutes without removing other s
   {id:'boundary',state:'Completed',ended:1000000},
   {id:'expired',state:'Completed',ended:999999},
   {id:'old-open',state:'Needs attention',ended:null},
-  {id:'refund',state:'Discarded',ended:12},
+  {id:'recent-refund',state:'Discarded',ended:1600001},
+  {id:'refund-boundary',state:'Discarded',ended:1600000},
+  {id:'expired-refund',state:'Discarded',ended:1599999},
  ]};
  runInNewContext(source.slice(start,end),ctx);
- assert.equal(runInNewContext('recentFlowRows(rows,1900000).map(x=>x.id).join()',ctx),'recent,boundary,old-open,refund');
- assert.equal(ctx.rows.length,5);
+ assert.equal(runInNewContext('recentFlowRows(rows,1900000).map(x=>x.id).join()',ctx),'recent,boundary,old-open,recent-refund,refund-boundary');
+ assert.equal(ctx.rows.length,7);
 });
 
 test('slot average uses observed time and resets at 07:00 Bangkok',()=>{

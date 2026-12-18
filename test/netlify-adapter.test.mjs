@@ -117,3 +117,37 @@ test('missing or mismatched public miner records never imply a worker version', 
   assert.equal(r.status,502);
   assert.deepEqual(await r.json(),{error:'Miner worker version unavailable'});
 });
+
+test('Canada dashboard hides jobs opened before cutover even if they closed afterward', async t => {
+  const address='5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb';
+  const cutoff=Date.parse('2026-12-18T10:15:50+07:00');
+  const at=cutoff+300000, block=1600000;
+  const hash=n=>'0x'+n.toString(16).padStart(64,'0');
+  const le=(n,len)=>'0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
+  const rows=[
+   {status:'open',openedAt:cutoff+3000},
+   {status:'settled',openedAt:cutoff, minerPaid:'3000000000000000000',settlement:{timestamp:at-3000,blockNumber:block-2}},
+   {status:'settled',openedAt:cutoff-1,minerPaid:'8000000000000000000',settlement:{timestamp:at-1000,blockNumber:block-1}},
+   {status:'open',openedAt:cutoff-2000}
+  ].map((r,i)=>({...r,miner:address,channelId:hash(i+1),openedBlock:block-32-i,observationHead:'finalized'}));
+  t.mock.method(globalThis,'fetch',async (input,init)=>{
+   const u=new URL(input);
+   if(u.hostname==='testnet.flopscan.io'){
+    const status=u.searchParams.get('status'), data=rows.filter(r=>!status||r.status===status);
+    return Response.json({data,pagination:{offset:0,total:data.length,limit:100}});
+   }
+   return Response.json(JSON.parse(init.body).map(({id,method,params})=>({id,result:
+    method==='chain_getFinalizedHead'?hash(block):
+    method==='chain_getBlockHash'&&params[0]===0?'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800':
+    method==='chain_getHeader'?{number:'0x'+block.toString(16)}:le(at,8)
+   })));
+  });
+  const handler=createDashboardHandler({...env,FLOP_MINER_ADDRESS:address});
+  const get=async path=>{const res=await handler(new Request(base+path));assert.equal(res.status,200);return res.json();};
+  const [open,settled,flow,rewards]=await Promise.all(['/api/jobs?status=open','/api/jobs?status=settled','/api/job-flow','/api/rewards'].map(get));
+  assert.deepEqual([open.total,settled.total],[1,1]);
+  assert.equal(settled.rows[0].openedAt,cutoff);
+  assert.deepEqual(flow.rows.map(x=>x.id).sort(),[hash(1),hash(2)]);
+  assert.equal(rewards.windows[0].paid,3);
+  assert.equal(rewards.windows[0].count,1);
+});

@@ -1,5 +1,7 @@
 // Add up to five public Testnet SS58 miner addresses here; no credentials.
 export const PEER_MINERS = ['5Dc1VxW6Aerd9zcF8MDgcgJCpvddGnhCbQuU3MqyEJWKxKaj','5EFKN6XB4BUsfENmzwjkRmUfk1czHWv8eizUaxxM7wKZcFjC','5EC1T7kDZUnDGTLwFJ1AwUHnZmFM6HEY4yTsGusD8n8NLrAW','5G6pRiArw2tAAWdBgH5GD7oigqYD8jXKgvrPDJhYDF6toei9','5CA1bPh2HBHs81kcv2k38SgVES6FBtdnCwQAa6PshRVSuVLV'];
+export const CANADA_MINER = {address:'5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb', since:Date.parse('2026-12-18T10:15:50+07:00')};
+export const openedSince = (rows,since) => since===null ? rows : rows.filter(r=>Number.isSafeInteger(r.openedAt)&&r.openedAt>=since);
 export const HOUR = 3600000;
 export const dayStart = at => Math.floor((at + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 7 * HOUR;
 const amount = n => Number(n) / 1e18;

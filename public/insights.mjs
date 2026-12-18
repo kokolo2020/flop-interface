@@ -189,14 +189,14 @@ function chooseGeo(region){
 
 function renderGeo(){
  const p=geo.body;p.replaceChildren();
- const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Spain.'},el('div',null,'fx-map'));
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Canada.'},el('div',null,'fx-map'));
  p.append(m.parentNode);
  for(const d of continents)svg('path',{d,class:'land'},m);
  const own=svg('g',{},m);
- svg('circle',{cx:318,cy:67,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
- svg('title',{},own,'Your RTX 5090 · Spain (operator reported)');
- svg('text',{x:312,y:93,'text-anchor':'end',style:'fill:#ffd794'},own,'Your GPU · Spain');
- if(geoError){p.append(el('p','Directory counts unavailable. Spain marker is from your reported host location.','warn'));return;}
+ svg('circle',{cx:110,cy:49,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
+ svg('title',{},own,'Your GPU · Canada (operator reported)');
+ svg('text',{x:110,y:37,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · Canada');
+ if(geoError){p.append(el('p','Directory counts unavailable. Canada marker is from your reported host location.','warn'));return;}
  if(!geoSnapshot){p.append(el('p','Loading miner directory…','small'));return;}
  const j=geoSnapshot;
  const unplaced=j.total-j.mapped;
@@ -387,8 +387,12 @@ const lanes=['Incoming','Completed','Discarded','Needs attention'];
 let flowCurrent, flowMap, flowFilter=null, tracked=new Map(), trackingStarted=false, observedChanges=[], pulseTimer;
 const FLOW_MS=20000;
 const COMPLETED_VISIBLE_MS=15*60*1000;
+const DISCARDED_VISIBLE_MS=5*60*1000;
 function recentFlowRows(rows,now){
- return rows.filter(r=>r.state!=='Completed'||(Number.isFinite(r.ended)&&r.ended>=now-COMPLETED_VISIBLE_MS));
+ return rows.filter(r=>{
+  const ttl=r.state==='Completed'?COMPLETED_VISIBLE_MS:r.state==='Discarded'?DISCARDED_VISIBLE_MS:null;
+  return ttl===null||(Number.isFinite(r.ended)&&r.ended>=now-ttl);
+ });
 }
 function observeFlow(rows){
  const changes=[];
@@ -421,7 +425,7 @@ function drawFlowRows(target,snapshot){
  target.replaceChildren();
  const banner=el('div',null,'fx-flow-head'), check=el('button','Check now');
  check.type='button';check.onclick=refreshFlow;
- add(banner,el('strong',snapshot?'Live indexed activity':'Job feed unavailable',snapshot?'tone':'warn'),check);
+ add(banner,el('strong',snapshot?(snapshot.jobSince?'Canada · Live indexed activity':'Live indexed activity'):'Job feed unavailable',snapshot?'tone':'warn'),check);
  target.append(banner);
  if(!snapshot)return;
  const {fetchedAt}=snapshot,now=globalThis.FLOP_PREVIEW?snapshot.at:Date.now();
@@ -451,14 +455,14 @@ function drawFlowRows(target,snapshot){
  }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
  const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' shown channels match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
  const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
- target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded = timed out and refunded. Needs attention = open over 1 hour, not confirmed blocked.','small'));
+ target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded (timed out and refunded) clears after 5 minutes. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function drawCompletedHistory(target,j){
  const box=el('div',null,'card fx-completed-history');
  const heading=el('div',null,'fx-flow-head'), openHistory=el('a','See settled jobs');
  openHistory.href='#jobs-title';
  openHistory.addEventListener('click',()=>document.getElementById('settled')?.click());
- add(heading,el('strong','All indexed paid jobs'),openHistory);box.append(heading);
+ add(heading,el('strong',j?.jobSince?'Canada paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
  const stats=j?.channels?.completedHistory;
  if(!Number.isSafeInteger(stats?.count)||stats.count<0||!Number.isFinite(stats.paid)||stats.paid<0){
   box.append(el('p','Completed-job totals unavailable.','warn'));target.append(box);return;
@@ -467,7 +471,7 @@ function drawCompletedHistory(target,j){
  for(const [label,value] of [['Completed and paid',num(stats.count)],['Gross test FLOP paid',num(stats.paid)]]){
   const card=el('div');add(card,el('strong',value,'money'),el('p',label,'label'));cards.append(card);
  }
- add(box,cards,el('p','Finalized FLOPScan history through '+when(j.at)+' · Before fees · Older completions stay in these totals.','small'));
+ add(box,cards,el('p',(j.jobSince?'Opened since '+when(j.jobSince)+' · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
  target.append(box);
 }
 function showFlow(j){
@@ -475,7 +479,7 @@ function showFlow(j){
  p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
  p.append(el('h3','Recent job flow'));drawCompletedHistory(p,j);
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
- const c=j?.channels;p.append(el('h3','Last 24 completed hours'));
+ const c=j?.channels;p.append(el('h3',j?.jobSince?'Canada · Last 24 completed hours':'Last 24 completed hours'));
  if(!c){p.append(el('p',U,'warn'));return;}
  const bs=c.buckets, paidHours=bs.filter(x=>Number.isFinite(x.paid));
  const high=paidHours.length?paidHours.reduce((a,b)=>b.paid>a.paid?b:a):null;
@@ -499,7 +503,8 @@ function showEfficiency(j){
  const c=j?.channels,b=j?.wallet;
  table(p,['Window','FLOP / settled job','Net vouchers / paid FLOP','Paid FLOP / USD'],[1,6,24].map(h=>{
   const x=c?.windows.find(w=>w.h===h), v=b?.windows.find(w=>w.key===h+'h');
-  return [h+'h',num(div(x?.paid,x?.count)),num(div(v?.vouchers,x?.paid)),cost.value.trim()&&Number(cost.value)>0?num(div(x?.paid,h*Number(cost.value))):'Set GPU cost'];
+  const hours=j?.jobSince?Math.min(h,Math.max(0,(j.at-j.jobSince)/H)):h;
+  return [h+'h',num(div(x?.paid,x?.count)),j?.jobSince?'Wallet-wide vouchers':num(div(v?.vouchers,x?.paid)),cost.value.trim()&&Number(cost.value)>0?num(div(x?.paid,hours*Number(cost.value))):'Set GPU cost'];
  }));
 }
 cost.oninput=()=>{try{localStorage.setItem('flop-gpu-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
