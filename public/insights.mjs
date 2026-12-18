@@ -394,6 +394,12 @@ function recentFlowRows(rows,now){
   return ttl===null||(Number.isFinite(r.ended)&&r.ended>=now-ttl);
  });
 }
+function flowLaneCount(label,rows,snapshot){
+ if(label==='Discarded'&&snapshot.jobSince){
+  return Number.isSafeInteger(snapshot.discardedTotal)&&snapshot.discardedTotal>=0?String(snapshot.discardedTotal):'Unavailable';
+ }
+ return String(rows.filter(x=>x.state===label).length);
+}
 function observeFlow(rows){
  const changes=[];
  for(const r of rows){
@@ -433,7 +439,7 @@ function drawFlowRows(target,snapshot){
  for(const [i,label] of lanes.entries()){
   const card=el('button',null,'card');card.type='button';card.setAttribute('aria-pressed',String(flowFilter===label));
   card.onclick=()=>{flowFilter=flowFilter===label?null:label;drawFlowRows(target,snapshot);target.querySelectorAll('.fx-lanes button')[i]?.focus();};
-  add(card,el('strong',String(rows.filter(x=>x.state===label).length),['','fx-green','fx-red','fx-amber'][i]),el('span',label,'label'));deck.append(card);
+  add(card,el('strong',flowLaneCount(label,rows,snapshot),['','fx-green','fx-red','fx-amber'][i]),el('span',label==='Discarded'&&snapshot.jobSince?'Discarded total':label,'label'));deck.append(card);
  }
  const activity=el('p',null,'small fx-recent');activity.setAttribute('role','status');
  if(changes.length){
@@ -455,14 +461,14 @@ function drawFlowRows(target,snapshot){
  }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
  const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' shown channels match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
  const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
- target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded (timed out and refunded) clears after 5 minutes. Needs attention = open over 1 hour, not confirmed blocked.','small'));
+ target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded rows hide after 5 minutes; the Canada total still counts finalized refunds. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function drawCompletedHistory(target,j){
  const box=el('div',null,'card fx-completed-history');
  const heading=el('div',null,'fx-flow-head'), openHistory=el('a','See settled jobs');
  openHistory.href='#jobs-title';
  openHistory.addEventListener('click',()=>document.getElementById('settled')?.click());
- add(heading,el('strong',j?.jobSince?'Canada paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
+ add(heading,el('strong',(j?.jobSince||document.documentElement.dataset.jobScope==='Canada')?'Canada paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
  const stats=j?.channels?.completedHistory;
  if(!Number.isSafeInteger(stats?.count)||stats.count<0||!Number.isFinite(stats.paid)||stats.paid<0){
   box.append(el('p','Completed-job totals unavailable.','warn'));target.append(box);return;

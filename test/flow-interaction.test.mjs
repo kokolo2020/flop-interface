@@ -35,6 +35,19 @@ test('live view expires completed jobs after 15 minutes and refunds after 5 minu
  assert.equal(ctx.rows.length,7);
 });
 
+test('Canada discard counter includes expired rows and distinguishes unavailable from zero',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('const COMPLETED_VISIBLE_MS');
+ const end=source.indexOf('function observeFlow',start);
+ const ctx={rows:[{state:'Discarded',ended:1000}]};
+ runInNewContext(source.slice(start,end),ctx);
+ const display='recentFlowRows(rows,310000)';
+ assert.equal(runInNewContext(display+'.length',ctx),0);
+ assert.equal(runInNewContext("flowLaneCount('Discarded',"+display+",{jobSince:1,discardedTotal:12})",ctx),'12');
+ assert.equal(runInNewContext("flowLaneCount('Discarded',[],{jobSince:1,discardedTotal:0})",ctx),'0');
+ assert.equal(runInNewContext("flowLaneCount('Discarded',[],{jobSince:1,discardedTotal:null})",ctx),'Unavailable');
+});
+
 test('slot average uses observed time and resets at 07:00 Bangkok',()=>{
  const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
  const start=source.indexOf('const SLOT_DAY_MS');
