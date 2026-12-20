@@ -25,12 +25,12 @@ test('payout mode buttons browse the same bounded sample and keep a failed check
  await import('../public/network-payouts.mjs?ui-test');
  await new Promise(setImmediate);
  assert.match(host.text(),/FLOPScan sample only/);
- assert.match(host.text(),/140 test FLOP.*Miner wallet A/);
- const section=host.children[0], ctr=section.children.find(x=>x.className==='fx-geo-controls');
- ctr.children[1].onclick();
  assert.match(host.text(),/80 test FLOP.*Miner wallet B/);
- assert.doesNotMatch(host.text(),/140 test FLOP/);
- fail=true;await ctr.children[2].onclick();
- assert.match(host.text(),/sample unavailable/);
+ const section=host.children[0], ctr=section.children.find(x=>x.className==='fx-geo-controls');
+ ctr.children[0].onclick();
+ assert.match(host.text(),/140 test FLOP.*Miner wallet A/);
  assert.doesNotMatch(host.text(),/80 test FLOP/);
+ fail=true;await ctr.children[2].onclick();
+ assert.match(host.text(),/Last verified sample/);
+ assert.match(host.text(),/140 test FLOP/);
 });

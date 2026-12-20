@@ -179,7 +179,13 @@ test('network payout route uses the global decided sample, not a wallet query', 
     }[method]})));
   });
   const h=createDashboardHandler(env), page=await h(new Request(base));
-  assert.match(await page.text(),/src="\/network-payouts\.mjs\?v=sample-v1"/);
+  const html=await page.text();
+  assert.match(html,/src="\/network-payouts\.mjs\?v=payout-display-v2"/);
+  assert.match(html,/href="#wallet-payouts">Your payouts/);
+  assert.ok(html.indexOf('id="payout-display"') < html.indexOf('id="jobs-section"'));
+  assert.ok(html.indexOf('id="jobs-section"') < html.indexOf('id="flop-extras"'));
+  const inline=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.doesNotThrow(()=>new Function(inline));
   const result=await h(new Request(base+'/api/network-payouts'));
   assert.equal(result.status,200);
   const data=await result.json();

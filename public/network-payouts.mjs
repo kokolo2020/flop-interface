@@ -1,4 +1,4 @@
-const host=document.getElementById('flop-extras');
+const host=document.getElementById('payout-display')||document.getElementById('flop-extras');
 if(host){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'});
@@ -12,19 +12,19 @@ if(host){
   return whole.toLocaleString('en-US')+(fraction?'.'+fraction:'');
  }
  const section=el('section',null,'panel fx-network-payouts');
- const h=el('h2','Today’s network payouts');
- const note=el('p','Bangkok day. FLOPScan sample only, ordered by channel opening time. Older openings may be missing even if they paid today.','small');
+ const h=el('h2','Network payout leaders');
+ const note=el('p','Today in Bangkok · FLOPScan sample only. Not a network-wide ranking.','small');
  const ctr=el('div',null,'fx-geo-controls');
  const css=el('style', '.fx-network-payouts .fx-geo-controls button[aria-pressed=true]{background:#233e57;color:var(--text)}.fx-network-payouts details summary{cursor:pointer;min-height:30px;color:var(--cyan);font-weight:700}');
  const refresh=el('button','Refresh sample');refresh.type='button';
- const top=el('button','Top wallets');top.type='button';
+ const top=el('button','By wallet');top.type='button';
  const largest=el('button','Largest payouts');largest.type='button';
  ctr.append(top,largest,refresh);
  const status=el('p','Checking today’s sample…','small');status.setAttribute('role','status');
  const result=el('div');
  section.id='network-payout-leaders';section.append(css,h,note,ctr,status,result);
  host.insertBefore(section,host.children[1]??null);
- let data=null, mode='wallets', working=false;
+ let data=null, mode='payments', working=false;
  function draw(){
   top.setAttribute('aria-pressed',String(mode==='wallets'));
   largest.setAttribute('aria-pressed',String(mode==='payments'));
@@ -54,14 +54,15 @@ if(host){
   if(working||(!force&&document.hidden))return;
   working=true;refresh.disabled=true;
   try{
-   const r=await fetch('/api/network-payouts',{cache:'no-store',signal:AbortSignal.timeout(25000)});
+   const r=await fetch('/api/network-payouts',{cache:'no-store',signal:AbortSignal.timeout(55000)});
    if(!r.ok)throw Error();
    const x=await r.json();if(!valid(x))throw Error();
    data=x;
    status.textContent=x.matches?x.matches+' finalized payouts across '+x.miners+' wallets in '+x.examined+' sampled channels · chain through '+formatAt(x.through)+' · checked '+formatAt(x.checkedAt)+'.':
     'No finalized payouts for today found in '+x.examined+' sampled channels. That does not mean the network paid zero.';
   }catch{
-   data=null;status.textContent='Network payout sample unavailable. Your wallet totals are separate.';
+   if(data&&day(data.through)===day(Date.now()))status.textContent='Refresh failed. Last verified sample: '+data.matches+' payouts from '+data.examined+' channels, checked '+formatAt(data.checkedAt)+'.';
+   else {data=null;status.textContent='FLOPScan payout sample unavailable. No ranking can be verified right now.';}
   }finally{working=false;refresh.disabled=false;draw();}
  }
  top.onclick=()=>{mode='wallets';draw()};largest.onclick=()=>{mode='payments';draw()};

@@ -42,7 +42,7 @@ const style=el('style',`
 .fx-map .fx-reg-marker{cursor:pointer}.fx-map .fx-reg-marker:focus-visible circle,.fx-map .fx-reg-marker[aria-pressed=true] circle{stroke:white;stroke-width:4}
 .fx-geo-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .fx-geo-controls input{min-height:44px;min-width:0;flex:1 1 180px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
-.fx-spend-controls{display:flex;align-items:center;gap:10px}.fx-spend-controls select{min-height:44px;padding:8px 12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;font:inherit}.fx-spend-details summary{cursor:pointer;color:var(--cyan);font-size:.875rem}.fx-spend-cards .money{font-size:clamp(1.1rem,4vw,1.8rem);line-height:1.2}
+.fx-spend-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.fx-spend-cards .card{min-width:0}.fx-spend-cards .label{line-height:1.25;min-height:2.5em}.fx-spend-cards .money{display:block;margin-top:3px}.fx-spend-controls{display:flex;align-items:center;gap:10px}.fx-spend-controls select{min-height:44px;padding:8px 12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;font:inherit}.fx-spend-details summary{cursor:pointer;color:var(--cyan);font-size:.875rem}.fx-spend-cards .money{font-size:clamp(1.1rem,4vw,1.8rem);line-height:1.2}
 .fx-geo-results{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .fx-geo-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
 .fx-geo-entry p{margin:0}.fx-geo-nav{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:10px}
@@ -347,18 +347,20 @@ function spendingAtoms(value){
  const integer=(rounded/1000000n).toLocaleString('en-US'),fraction=(rounded%1000000n).toString().padStart(6,'0').replace(/0+$/,'');
  return sign+integer+(fraction?'.'+fraction:'');
 }
-const fees=section('Payouts & spending','Test FLOP and real USD are separate. All on-chain figures follow the same miner wallet across hosts; this is not a Norway-only total.');
-root.prepend(fees.s);
+const fees=section('Your payout summary','Test FLOP only. This tracks your wallet across GPU locations.');
+fees.s.id='wallet-payouts';
+const priority=document.getElementById('payout-display');
+if(priority&&priority!==root)priority.insertBefore(fees.s,priority.firstChild);else root.prepend(fees.s);
 const spendScope=el('select'),spendControls=el('label','Time range: ','small fx-spend-controls'),spendView=el('div');
-spendScope.setAttribute('aria-label','Payouts and spending time range');
-for(const [value,label] of [['1h','Last hour'],['6h','Last 6 hours'],['Canada','Since tracking cutoff']]){
+spendScope.setAttribute('aria-label','Wallet payouts time range');
+for(const [value,label] of [['1h','Last hour'],['6h','Last 6 hours'],['Canada','Since Dec 18']]){
  const option=el('option',label);option.value=value;spendScope.append(option);
 }
 spendScope.value='6h';
 spendControls.append(spendScope);
 spendView.setAttribute('aria-live','polite');
 add(fees.body,spendControls,spendView);
-let feesBusy=false,feeSnapshot=null,feesFailed=false,spendInsights=null;
+let feesBusy=false,feeSnapshot=null,feesFailed=false,spendInsights=null,payoutFailed=false;
 const spendFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
 const spendRange=(from,to)=>from!==null&&to!==null?when(from)+' → '+when(to):'Coverage unavailable';
 function renderSpend(){
@@ -367,16 +369,20 @@ function renderSpend(){
  function spendCard(label,value,detail){
   const card=el('div',null,'card');add(card,el('p',label,'label'),el('strong',value,'money'),el('p',detail,'small'));cards.append(card);
  }
- const indexed=s.indexedGross===null?U:s.indexedGross>0&&s.indexedGross<0.000001?'<0.000001':spendFormat.format(s.indexedGross);
- spendCard('Gross received · test FLOP',s.gross===null?indexed:spendingAtoms(s.gross),s.gross===null?'Explorer-indexed payouts; coverage may be incomplete.':'Verified finalized wallet payouts.');
- spendCard('Wallet fees paid · test FLOP',spendingAtoms(s.paid),'Total finalized transaction fees, including charged failures.');
- spendCard('Net after wallet fees · test FLOP',s.net===null?'Not verified':spendingAtoms(s.net),s.net===null?'Needs complete payouts and fees for the same wallet and time range.':'Verified payout minus transaction fees; not cash profit.');
- spendCard('GPU rental paid · USD','Not available','No verified rental billing is connected.');
+ const indexed=s.indexedGross===null?'—':s.indexedGross>0&&s.indexedGross<0.000001?'<0.000001':spendFormat.format(s.indexedGross);
+ spendCard('Payouts received',s.gross===null?indexed:spendingAtoms(s.gross),s.gross!==null?'Finalized test FLOP':s.indexedGross!==null?'Indexed test FLOP · may be partial':'Test FLOP');
+ spendCard('Transaction fees paid',s.paid===null?'—':spendingAtoms(s.paid),'Test FLOP');
+ spendCard('Net after fees',s.net===null?'—':spendingAtoms(s.net),'Test FLOP');
  const details=el('details',null,'fx-spend-details');
- add(details,el('summary','Coverage and last updated'),el('p',(s.gross!==null?'Verified payout period: ':s.history?'Tracked jobs opened since cutoff; payouts finalized through: ':'Indexed settlement period: ')+spendRange(s.gross!==null?s.feeFrom:s.payoutFrom,s.gross!==null?s.feeAt:s.payoutAt),'small'),el('p','Fee transactions: '+spendRange(s.feeFrom,s.feeAt),'small'));
- if(s.gross===null&&s.indexAt!==null)details.append(el('p','Payout index checked '+when(s.indexAt),'small'));
- if(feesFailed)details.append(el('p',feeSnapshot?'Fee refresh failed; showing the last verified snapshot.':'Fee source is unavailable.','small'));
- spendView.replaceChildren(cards,details);
+ add(details,el('summary','How these totals are calculated'),el('p',(s.gross!==null?'Verified payout period: ':s.history?'Tracked jobs opened since cutoff; payouts finalized through: ':'Indexed settlement period: ')+spendRange(s.gross!==null?s.feeFrom:s.payoutFrom,s.gross!==null?s.feeAt:s.payoutAt),'small'),el('p','Fee transactions: '+spendRange(s.feeFrom,s.feeAt),'small'),el('p','Net requires verified payouts and fees for the same period. Fees include finalized charges for failed transactions.','small'));
+ if(s.gross===null&&s.indexAt!==null)details.append(el('p','Payout index last checked '+when(s.indexAt),'small'));
+ const notes=[];
+ if(s.gross===null&&s.indexedGross===null)notes.push(payoutFailed?'FLOPScan hasn’t returned payout totals':'Waiting for payout totals');
+ else if(payoutFailed&&s.gross===null)notes.push('Last indexed payouts through '+when(s.payoutAt)+'; refresh failed');
+ if(s.paid===null)notes.push(feeSnapshot||feesFailed?'Fees not verified':'checking fees');
+ else if(feesFailed)notes.push('Last verified fees through '+when(s.feeAt));
+ if(s.paid!==null&&s.net===null)notes.push('net not verified');
+ spendView.replaceChildren(cards,...(notes.length?[el('p',notes.join(' · ')+'. Dashes are not zero.','small warn')]:[]),details);
 }
 spendScope.addEventListener('change',renderSpend);
 renderSpend();
@@ -393,16 +399,14 @@ async function refreshFees(){
 }
 
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
-const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
+const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes. Voucher changes can include transfers.');
 const peers=section('Compare with other miners','Source: FLOPScan finalized per-miner channel payments; ratios compare gross paid FLOP over the same rolling window.');
 const slots=section('Miner slots','Source: Optional status.json with worker-measured active sessions only. Daily average uses observed time since 07:00 Bangkok, not on-chain open channels.');
 slots.body.textContent='Unavailable: no worker slot data.';
 const health=section('Health lights','Source: Manually published status.json; calibration expiry uses the finalized Testnet block and an estimate of six seconds per block.');
 health.s.hidden=true;
 const peerButton=el('button','Load comparison'),peerBody=el('div',U,'small');peerButton.type='button';add(peers.body,peerButton,peerBody);
-const cost=el('input',null,'fx-cost');Object.assign(cost,{type:'number',min:'0',step:'any',inputMode:'decimal',placeholder:'USD/hour'});
-const costLabel=el('label','GPU cost (USD/hour, optional) '), efficientTable=el('div');costLabel.append(cost);add(efficiency.body,costLabel,efficientTable);
-try{cost.value=localStorage.getItem('flop-gpu-usd-per-hour')||'';}catch{}
+const efficientTable=el('div');add(efficiency.body,efficientTable);
 let latest=null;
 for(const x of [flow.body,speed.body,efficientTable])x.textContent=U;
 function table(target,headers,rows){
@@ -594,13 +598,11 @@ function showSpeed(j){
 function showEfficiency(j){
  const p=efficientTable;p.replaceChildren();
  const c=j?.channels,b=j?.wallet;
- table(p,['Window','FLOP / settled job','Net vouchers / paid FLOP','Paid FLOP / USD'],[1,6,24].map(h=>{
+ table(p,['Window','FLOP / settled job','Net vouchers / paid FLOP'],[1,6,24].map(h=>{
   const x=c?.windows.find(w=>w.h===h), v=b?.windows.find(w=>w.key===h+'h');
-  const hours=j?.jobSince?Math.min(h,Math.max(0,(j.at-j.jobSince)/H)):h;
-  return [h+'h',num(div(x?.paid,x?.count)),j?.jobSince?'Wallet-wide vouchers':num(div(v?.vouchers,x?.paid)),cost.value.trim()&&Number(cost.value)>0?num(div(x?.paid,hours*Number(cost.value))):'Set GPU cost'];
+  return [h+'h',num(div(x?.paid,x?.count)),j?.jobSince?'Wallet-wide vouchers':num(div(v?.vouchers,x?.paid))];
  }));
 }
-cost.oninput=()=>{try{localStorage.setItem('flop-gpu-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
 const statusDate=v=>typeof v==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(v)?Date.parse(v):NaN;
 const SLOT_DAY_MS=24*H;
 const SLOT_SNAPSHOT_LIMIT_MS=25*60*1000;
@@ -645,7 +647,7 @@ function renderStatus(s,block){
  badge('Pending close',num(metric('pending_close')));badge('DA failures (24h)',num(metric('da_failures_24h')));
  p.append(el('p',Number.isFinite(age)&&age>=0?'Data is '+Math.floor(age)+' minutes old · '+when(statusDate(s.updated_at)):'Snapshot age: '+U,age>45?'fx-red small':'small'));
 }
-function apply(j){latest=j;spendInsights=j;renderSpend();showFlow(j);showSpeed(j);showEfficiency(j);}
+function apply(j){latest=j;payoutFailed=!j?.channels;if(j?.channels)spendInsights=j;renderSpend();showFlow(j);showSpeed(j);showEfficiency(j);}
 async function read(path){return fetch(path,{cache:'no-store',signal:AbortSignal.timeout(55000)});}
 let busy=false, statusSeen=false;
 async function refresh(){
