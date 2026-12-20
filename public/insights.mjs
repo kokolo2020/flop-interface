@@ -42,6 +42,7 @@ const style=el('style',`
 .fx-map .fx-reg-marker{cursor:pointer}.fx-map .fx-reg-marker:focus-visible circle,.fx-map .fx-reg-marker[aria-pressed=true] circle{stroke:white;stroke-width:4}
 .fx-geo-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .fx-geo-controls input{min-height:44px;min-width:0;flex:1 1 180px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+.fx-spend-controls{display:flex;align-items:center;gap:10px}.fx-spend-controls select{min-height:44px;padding:8px 12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;font:inherit}.fx-spend-details summary{cursor:pointer;color:var(--cyan);font-size:.875rem}.fx-spend-cards .money{font-size:clamp(1.1rem,4vw,1.8rem);line-height:1.2}
 .fx-geo-results{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .fx-geo-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
 .fx-geo-entry p{margin:0}.fx-geo-nav{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:10px}
@@ -318,10 +319,67 @@ async function refreshNetwork(){
  finally{networkBusy=false;}
 }
 
-const fees=section('Fees paid','Source: Finalized on-chain transaction fees paid by your miner wallet, including evidence submissions and charged failures. Excludes GPU rental.');
+function spendingWindow(key,insights,fees){
+ const width={'1h':3600000,'6h':21600000}[key];
+ const timestamp=t=>Number.isSafeInteger(t)&&t>0&&t<8.64e15;
+ const atoms=(value,signed=false)=>typeof value==='string'&&(signed?/^-?\d{1,48}$/:/^\d{1,48}$/).test(value)?value:null;
+ const history=key==='Canada';
+ const payoutAt=timestamp(insights?.at)?insights.at:null;
+ const since=timestamp(insights?.jobSince)?insights.jobSince:null;
+ const payoutFrom=payoutAt===null?null:history?since:width?Math.max(payoutAt-width,since??0):null;
+ const index=insights?.channels;
+ const indexedValue=history?index?.completedHistory?.paid:index?.windows?.find?.(w=>w.h===width/3600000)?.paid;
+ const indexedGross=(payoutFrom!==null&&payoutFrom<payoutAt&&Number.isFinite(indexedValue)&&indexedValue>=0)?indexedValue:null;
+ const row=fees?.windows?.find?.(w=>w.key===key);
+ const feeAt=timestamp(fees?.at)?fees.at:null;
+ const feeFrom=timestamp(row?.from)&&row.from<feeAt?row.from:null;
+ const paid=feeFrom===null?null:atoms(row?.paid);
+ const gross=feeFrom===null?null:atoms(row?.gross);
+ const claimedNet=atoms(row?.net,true);
+ const net=claimedNet!==null&&paid!==null&&gross!==null&&BigInt(gross)-BigInt(paid)===BigInt(claimedNet)?claimedNet:null;
+ return {indexedGross,payoutFrom,payoutAt,indexAt:timestamp(index?.fetchedAt)?index.fetchedAt:null,feeFrom,feeAt,paid,gross,net,history};
+}
+function spendingAtoms(value){
+ if(value===null)return U;
+ const n=BigInt(value),m=n<0n?-n:n,sign=n<0n?'−':'';
+ if(m>0n&&m<1000000000000n)return sign+'<0.000001';
+ const rounded=(m+500000000000n)/1000000000000n;
+ const integer=(rounded/1000000n).toLocaleString('en-US'),fraction=(rounded%1000000n).toString().padStart(6,'0').replace(/0+$/,'');
+ return sign+integer+(fraction?'.'+fraction:'');
+}
+const fees=section('Payouts & spending','Test FLOP and real USD are separate. All on-chain figures follow the same miner wallet across hosts; this is not a Norway-only total.');
 root.prepend(fees.s);
-fees.body.textContent=U;
-let feesBusy=false;
+const spendScope=el('select'),spendControls=el('label','Time range: ','small fx-spend-controls'),spendView=el('div');
+spendScope.setAttribute('aria-label','Payouts and spending time range');
+for(const [value,label] of [['1h','Last hour'],['6h','Last 6 hours'],['Canada','Since tracking cutoff']]){
+ const option=el('option',label);option.value=value;spendScope.append(option);
+}
+spendScope.value='6h';
+spendControls.append(spendScope);
+spendView.setAttribute('aria-live','polite');
+add(fees.body,spendControls,spendView);
+let feesBusy=false,feeSnapshot=null,feesFailed=false,spendInsights=null;
+const spendFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
+const spendRange=(from,to)=>from!==null&&to!==null?when(from)+' → '+when(to):'Coverage unavailable';
+function renderSpend(){
+ const s=spendingWindow(spendScope.value,spendInsights,feeSnapshot);
+ const cards=el('div',null,'fx-geo-grid fx-spend-cards');
+ function spendCard(label,value,detail){
+  const card=el('div',null,'card');add(card,el('p',label,'label'),el('strong',value,'money'),el('p',detail,'small'));cards.append(card);
+ }
+ const indexed=s.indexedGross===null?U:s.indexedGross>0&&s.indexedGross<0.000001?'<0.000001':spendFormat.format(s.indexedGross);
+ spendCard('Gross received · test FLOP',s.gross===null?indexed:spendingAtoms(s.gross),s.gross===null?'Explorer-indexed payouts; coverage may be incomplete.':'Verified finalized wallet payouts.');
+ spendCard('Wallet fees paid · test FLOP',spendingAtoms(s.paid),'Total finalized transaction fees, including charged failures.');
+ spendCard('Net after wallet fees · test FLOP',s.net===null?'Not verified':spendingAtoms(s.net),s.net===null?'Needs complete payouts and fees for the same wallet and time range.':'Verified payout minus transaction fees; not cash profit.');
+ spendCard('GPU rental paid · USD','Not available','No verified rental billing is connected.');
+ const details=el('details',null,'fx-spend-details');
+ add(details,el('summary','Coverage and last updated'),el('p',(s.gross!==null?'Verified payout period: ':s.history?'Tracked jobs opened since cutoff; payouts finalized through: ':'Indexed settlement period: ')+spendRange(s.gross!==null?s.feeFrom:s.payoutFrom,s.gross!==null?s.feeAt:s.payoutAt),'small'),el('p','Fee transactions: '+spendRange(s.feeFrom,s.feeAt),'small'));
+ if(s.gross===null&&s.indexAt!==null)details.append(el('p','Payout index checked '+when(s.indexAt),'small'));
+ if(feesFailed)details.append(el('p',feeSnapshot?'Fee refresh failed; showing the last verified snapshot.':'Fee source is unavailable.','small'));
+ spendView.replaceChildren(cards,details);
+}
+spendScope.addEventListener('change',renderSpend);
+renderSpend();
 async function refreshFees(){
  if(document.hidden||feesBusy)return;
  feesBusy=true;
@@ -330,16 +388,8 @@ async function refreshFees(){
   if(!r.ok)throw Error();
   const next=await r.json();
   if(!Array.isArray(next.windows)||!Number.isSafeInteger(next.at))throw Error();
-  const fmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
-  const cards=el('div',null,'fx-geo-grid');
-  for(const w of next.windows){
-   const label={'1h':'Last 1h','6h':'Last 6h',Canada:'Since tracking cutoff'}[w.key];
-   if(!label)continue;
-   const v=typeof w.paid==='string'&&/^\d+$/.test(w.paid)?Number(w.paid)/1e18:null;
-   const card=el('div');add(card,el('strong',v===null?U:v>0&&v<0.000001?'<0.000001':fmt.format(v),'money'),el('p',label+' · test FLOP','label'));cards.append(card);
-  }
-  fees.body.replaceChildren(cards,el('p', 'Finalized through '+when(next.at)+(next.since?' · Fees counted by transaction time since '+when(next.since):''),'small'));
- }catch{fees.body.textContent=U;}finally{feesBusy=false;}
+  feeSnapshot=next;feesFailed=false;
+ }catch{feesFailed=true;}finally{feesBusy=false;renderSpend();}
 }
 
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
@@ -595,7 +645,7 @@ function renderStatus(s,block){
  badge('Pending close',num(metric('pending_close')));badge('DA failures (24h)',num(metric('da_failures_24h')));
  p.append(el('p',Number.isFinite(age)&&age>=0?'Data is '+Math.floor(age)+' minutes old · '+when(statusDate(s.updated_at)):'Snapshot age: '+U,age>45?'fx-red small':'small'));
 }
-function apply(j){latest=j;showFlow(j);showSpeed(j);showEfficiency(j);}
+function apply(j){latest=j;spendInsights=j;renderSpend();showFlow(j);showSpeed(j);showEfficiency(j);}
 async function read(path){return fetch(path,{cache:'no-store',signal:AbortSignal.timeout(55000)});}
 let busy=false, statusSeen=false;
 async function refresh(){

@@ -155,3 +155,35 @@ test('Canada dashboard hides jobs opened before cutover even if they closed afte
   assert.equal(rewards.windows[0].paid,3);
   assert.equal(rewards.windows[0].count,1);
 });
+
+test('network payout route uses the global decided sample, not a wallet query', async t => {
+  const at=Date.now(), anchorBlock=150000, hash=n=>'0x'+n.toString(16).padStart(64,'0');
+  const le=n=>'0x'+BigInt(n).toString(16).padStart(16,'0').match(/../g).reverse().join('');
+  const wallet='5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb';
+  assert.ok(config.path.includes('/api/network-payouts'));
+  t.mock.method(globalThis,'fetch',async (input,init)=>{
+    const u=new URL(input);
+    if(u.hostname==='testnet.flopscan.io'){
+      assert.equal(u.pathname,'/api/compute-channels');
+      assert.equal(u.searchParams.get('miner'),null);
+      assert.equal(u.searchParams.get('status'),'settled');
+      assert.equal(u.searchParams.get('limit'),'100');
+      return Response.json({data:[{miner:wallet,status:'settled',observationHead:'finalized',
+        channelId:hash(1),openedAt:at-7200000,minerPaid:'123000000000000000000',
+        settlement:{timestamp:at,blockNumber:anchorBlock}}],pagination:{offset:0,limit:100,total:1}});
+    }
+    return Response.json(JSON.parse(init.body).map(({id,method})=>({id,result:{
+      chain_getFinalizedHead:hash(anchorBlock),
+      chain_getBlockHash:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',
+      chain_getHeader:{number:'0x'+anchorBlock.toString(16)},state_getStorage:le(at)
+    }[method]})));
+  });
+  const h=createDashboardHandler(env), page=await h(new Request(base));
+  assert.match(await page.text(),/src="\/network-payouts\.mjs\?v=sample-v1"/);
+  const result=await h(new Request(base+'/api/network-payouts'));
+  assert.equal(result.status,200);
+  const data=await result.json();
+  assert.equal(data.scope,'sample-only');assert.equal(data.examined,1);
+  assert.equal(data.topMiners[0].wallet,wallet);
+  assert.equal(data.topPayments[0].paid,'123000000000000000000');
+});

@@ -70,3 +70,7 @@ Add a `slots` object to `public/status.json` only if you want aggregate slot cou
 - `active_slot_seconds`: sum of active slots multiplied by covered seconds, over the same intervals.
 
 Use the snapshot's `updated_at` as its sample time. Reset the two accumulators at 07:00 Bangkok; restart the averaging window if the slot limit changes rather than mixing limits. Snapshots older than 25 minutes and invalid/missing numbers are unavailable. The average divides active slot-seconds by observed seconds and displays coverage. No sampler is installed by this dashboard change.
+
+### Daily network payout sample
+
+This is not a network-wide leaderboard. It uses up to 100 global FLOPScan rows marked settled, ordered by channel opening rather than payment time, then keeps only positive payouts finalized today (Bangkok time) through the verified chain anchor. Older openings paid today can be missing. The two views rank cumulative payouts per wallet and individual payouts within the same sample. The card reports coverage and does not turn source errors or an empty sample into network-wide zero.
