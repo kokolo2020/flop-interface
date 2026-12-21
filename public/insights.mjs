@@ -42,7 +42,6 @@ const style=el('style',`
 .fx-map .fx-reg-marker{cursor:pointer}.fx-map .fx-reg-marker:focus-visible circle,.fx-map .fx-reg-marker[aria-pressed=true] circle{stroke:white;stroke-width:4}
 .fx-geo-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .fx-geo-controls input{min-height:44px;min-width:0;flex:1 1 180px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
-.fx-spend-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.fx-spend-cards .card{min-width:0}.fx-spend-cards .label{line-height:1.25;min-height:2.5em}.fx-spend-cards .money{display:block;margin-top:3px}.fx-spend-controls{display:flex;align-items:center;gap:10px}.fx-spend-controls select{min-height:44px;padding:8px 12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;font:inherit}.fx-spend-details summary{cursor:pointer;color:var(--cyan);font-size:.875rem}.fx-spend-cards .money{font-size:clamp(1.1rem,4vw,1.8rem);line-height:1.2}
 .fx-geo-results{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .fx-geo-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
 .fx-geo-entry p{margin:0}.fx-geo-nav{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:10px}
@@ -191,15 +190,14 @@ function chooseGeo(region){
 
 function renderGeo(){
  const p=geo.body;p.replaceChildren();
- const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Norway.'},el('div',null,'fx-map'));
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Canada.'},el('div',null,'fx-map'));
  p.append(m.parentNode);
  for(const d of continents)svg('path',{d,class:'land'},m);
  const own=svg('g',{},m);
- svg('circle',{cx:351,cy:39,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
- svg('title',{},own,'Your GPU · Norway (operator reported)');
- svg('text',{x:351,y:24,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · Norway');
- p.append(el('p','Current GPU: Norway (operator reported). Wallet history may include earlier hosts.','small'));
- if(geoError){p.append(el('p','Miner directory counts unavailable.','warn'));return;}
+ svg('circle',{cx:110,cy:49,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
+ svg('title',{},own,'Your GPU · Canada (operator reported)');
+ svg('text',{x:110,y:37,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · Canada');
+ if(geoError){p.append(el('p','Directory counts unavailable. Canada marker is from your reported host location.','warn'));return;}
  if(!geoSnapshot){p.append(el('p','Loading miner directory…','small'));return;}
  const j=geoSnapshot;
  const unplaced=j.total-j.mapped;
@@ -319,73 +317,10 @@ async function refreshNetwork(){
  finally{networkBusy=false;}
 }
 
-function spendingWindow(key,insights,fees){
- const width={'1h':3600000,'6h':21600000}[key];
- const timestamp=t=>Number.isSafeInteger(t)&&t>0&&t<8.64e15;
- const atoms=(value,signed=false)=>typeof value==='string'&&(signed?/^-?\d{1,48}$/:/^\d{1,48}$/).test(value)?value:null;
- const history=key==='Canada';
- const payoutAt=timestamp(insights?.at)?insights.at:null;
- const since=timestamp(insights?.jobSince)?insights.jobSince:null;
- const payoutFrom=payoutAt===null?null:history?since:width?Math.max(payoutAt-width,since??0):null;
- const index=insights?.channels;
- const indexedValue=history?index?.completedHistory?.paid:index?.windows?.find?.(w=>w.h===width/3600000)?.paid;
- const indexedGross=(payoutFrom!==null&&payoutFrom<payoutAt&&Number.isFinite(indexedValue)&&indexedValue>=0)?indexedValue:null;
- const row=fees?.windows?.find?.(w=>w.key===key);
- const feeAt=timestamp(fees?.at)?fees.at:null;
- const feeFrom=timestamp(row?.from)&&row.from<feeAt?row.from:null;
- const paid=feeFrom===null?null:atoms(row?.paid);
- const gross=feeFrom===null?null:atoms(row?.gross);
- const claimedNet=atoms(row?.net,true);
- const net=claimedNet!==null&&paid!==null&&gross!==null&&BigInt(gross)-BigInt(paid)===BigInt(claimedNet)?claimedNet:null;
- return {indexedGross,payoutFrom,payoutAt,indexAt:timestamp(index?.fetchedAt)?index.fetchedAt:null,feeFrom,feeAt,paid,gross,net,history};
-}
-function spendingAtoms(value){
- if(value===null)return U;
- const n=BigInt(value),m=n<0n?-n:n,sign=n<0n?'−':'';
- if(m>0n&&m<1000000000000n)return sign+'<0.000001';
- const rounded=(m+500000000000n)/1000000000000n;
- const integer=(rounded/1000000n).toLocaleString('en-US'),fraction=(rounded%1000000n).toString().padStart(6,'0').replace(/0+$/,'');
- return sign+integer+(fraction?'.'+fraction:'');
-}
-const fees=section('Your payout summary','Test FLOP only. This tracks your wallet across GPU locations.');
-fees.s.id='wallet-payouts';
-const priority=document.getElementById('payout-display');
-if(priority&&priority!==root)priority.insertBefore(fees.s,priority.firstChild);else root.prepend(fees.s);
-const spendScope=el('select'),spendControls=el('label','Time range: ','small fx-spend-controls'),spendView=el('div');
-spendScope.setAttribute('aria-label','Wallet payouts time range');
-for(const [value,label] of [['1h','Last hour'],['6h','Last 6 hours'],['Canada','Since Dec 18']]){
- const option=el('option',label);option.value=value;spendScope.append(option);
-}
-spendScope.value='6h';
-spendControls.append(spendScope);
-spendView.setAttribute('aria-live','polite');
-add(fees.body,spendControls,spendView);
-let feesBusy=false,feeSnapshot=null,feesFailed=false,spendInsights=null,payoutFailed=false;
-const spendFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
-const spendRange=(from,to)=>from!==null&&to!==null?when(from)+' → '+when(to):'Coverage unavailable';
-function renderSpend(){
- const s=spendingWindow(spendScope.value,spendInsights,feeSnapshot);
- const cards=el('div',null,'fx-geo-grid fx-spend-cards');
- function spendCard(label,value,detail){
-  const card=el('div',null,'card');add(card,el('p',label,'label'),el('strong',value,'money'),el('p',detail,'small'));cards.append(card);
- }
- const indexed=s.indexedGross===null?'—':s.indexedGross>0&&s.indexedGross<0.000001?'<0.000001':spendFormat.format(s.indexedGross);
- spendCard('Payouts received',s.gross===null?indexed:spendingAtoms(s.gross),s.gross!==null?'Finalized test FLOP':s.indexedGross!==null?'Indexed test FLOP · may be partial':'Test FLOP');
- spendCard('Transaction fees paid',s.paid===null?'—':spendingAtoms(s.paid),'Test FLOP');
- spendCard('Net after fees',s.net===null?'—':spendingAtoms(s.net),'Test FLOP');
- const details=el('details',null,'fx-spend-details');
- add(details,el('summary','How these totals are calculated'),el('p',(s.gross!==null?'Verified payout period: ':s.history?'Tracked jobs opened since cutoff; payouts finalized through: ':'Indexed settlement period: ')+spendRange(s.gross!==null?s.feeFrom:s.payoutFrom,s.gross!==null?s.feeAt:s.payoutAt),'small'),el('p','Fee transactions: '+spendRange(s.feeFrom,s.feeAt),'small'),el('p','Net requires verified payouts and fees for the same period. Fees include finalized charges for failed transactions.','small'));
- if(s.gross===null&&s.indexAt!==null)details.append(el('p','Payout index last checked '+when(s.indexAt),'small'));
- const notes=[];
- if(s.gross===null&&s.indexedGross===null)notes.push(payoutFailed?'FLOPScan hasn’t returned payout totals':'Waiting for payout totals');
- else if(payoutFailed&&s.gross===null)notes.push('Last indexed payouts through '+when(s.payoutAt)+'; refresh failed');
- if(s.paid===null)notes.push(feeSnapshot||feesFailed?'Fees not verified':'checking fees');
- else if(feesFailed)notes.push('Last verified fees through '+when(s.feeAt));
- if(s.paid!==null&&s.net===null)notes.push('net not verified');
- spendView.replaceChildren(cards,...(notes.length?[el('p',notes.join(' · ')+'. Dashes are not zero.','small warn')]:[]),details);
-}
-spendScope.addEventListener('change',renderSpend);
-renderSpend();
+const fees=section('Fees paid','Source: Finalized on-chain transaction fees paid by your miner wallet, including evidence submissions and charged failures. Excludes GPU rental.');
+root.prepend(fees.s);
+fees.body.textContent=U;
+let feesBusy=false;
 async function refreshFees(){
  if(document.hidden||feesBusy)return;
  feesBusy=true;
@@ -394,19 +329,29 @@ async function refreshFees(){
   if(!r.ok)throw Error();
   const next=await r.json();
   if(!Array.isArray(next.windows)||!Number.isSafeInteger(next.at))throw Error();
-  feeSnapshot=next;feesFailed=false;
- }catch{feesFailed=true;}finally{feesBusy=false;renderSpend();}
+  const fmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
+  const cards=el('div',null,'fx-geo-grid');
+  for(const w of next.windows){
+   const label={'1h':'Last 1h','6h':'Last 6h',Canada:'Since Canada switch'}[w.key];
+   if(!label)continue;
+   const v=typeof w.paid==='string'&&/^\d+$/.test(w.paid)?Number(w.paid)/1e18:null;
+   const card=el('div');add(card,el('strong',v===null?U:v>0&&v<0.000001?'<0.000001':fmt.format(v),'money'),el('p',label+' · test FLOP','label'));cards.append(card);
+  }
+  fees.body.replaceChildren(cards,el('p', 'Finalized through '+when(next.at)+(next.since?' · Fees counted by transaction time since '+when(next.since):''),'small'));
+ }catch{fees.body.textContent=U;}finally{feesBusy=false;}
 }
 
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
-const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes. Voucher changes can include transfers.');
+const efficiency=section('Efficiency','Source: Finalized FLOPScan payments and net Testnet RPC voucher changes at one chain cutoff. Net changes can include transfers; FLOP/USD is test FLOP, not profit.');
 const peers=section('Compare with other miners','Source: FLOPScan finalized per-miner channel payments; ratios compare gross paid FLOP over the same rolling window.');
 const slots=section('Miner slots','Source: Optional status.json with worker-measured active sessions only. Daily average uses observed time since 07:00 Bangkok, not on-chain open channels.');
 slots.body.textContent='Unavailable: no worker slot data.';
 const health=section('Health lights','Source: Manually published status.json; calibration expiry uses the finalized Testnet block and an estimate of six seconds per block.');
 health.s.hidden=true;
 const peerButton=el('button','Load comparison'),peerBody=el('div',U,'small');peerButton.type='button';add(peers.body,peerButton,peerBody);
-const efficientTable=el('div');add(efficiency.body,efficientTable);
+const cost=el('input',null,'fx-cost');Object.assign(cost,{type:'number',min:'0',step:'any',inputMode:'decimal',placeholder:'USD/hour'});
+const costLabel=el('label','GPU cost (USD/hour, optional) '), efficientTable=el('div');costLabel.append(cost);add(efficiency.body,costLabel,efficientTable);
+try{cost.value=localStorage.getItem('flop-gpu-usd-per-hour')||'';}catch{}
 let latest=null;
 for(const x of [flow.body,speed.body,efficientTable])x.textContent=U;
 function table(target,headers,rows){
@@ -511,7 +456,7 @@ function drawFlowRows(target,snapshot){
  target.replaceChildren();
  const banner=el('div',null,'fx-flow-head'), check=el('button','Check now');
  check.type='button';check.onclick=refreshFlow;
- add(banner,el('strong',snapshot?'Live indexed wallet activity':'Job feed unavailable',snapshot?'tone':'warn'),check);
+ add(banner,el('strong',snapshot?(snapshot.jobSince?'Canada · Live indexed activity':'Live indexed activity'):'Job feed unavailable',snapshot?'tone':'warn'),check);
  target.append(banner);
  if(!snapshot)return;
  const {fetchedAt}=snapshot,now=globalThis.FLOP_PREVIEW?snapshot.at:Date.now();
@@ -541,14 +486,14 @@ function drawFlowRows(target,snapshot){
  }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
  const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' shown channels match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
  const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
- target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded rows hide after 5 minutes; the wallet total still counts finalized refunds. Needs attention = open over 1 hour, not confirmed blocked.','small'));
+ target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded rows hide after 5 minutes; the Canada total still counts finalized refunds. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function drawCompletedHistory(target,j){
  const box=el('div',null,'card fx-completed-history');
  const heading=el('div',null,'fx-flow-head'), openHistory=el('a','See settled jobs');
  openHistory.href='#jobs-title';
  openHistory.addEventListener('click',()=>document.getElementById('settled')?.click());
- add(heading,el('strong',(j?.jobSince||document.documentElement.dataset.jobScope==='Canada')?'Tracked wallet paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
+ add(heading,el('strong',(j?.jobSince||document.documentElement.dataset.jobScope==='Canada')?'Canada paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
  const stats=j?.channels?.completedHistory;
  if(!Number.isSafeInteger(stats?.count)||stats.count<0||!Number.isFinite(stats.paid)||stats.paid<0){
   box.append(el('p','Completed-job totals unavailable.','warn'));target.append(box);return;
@@ -568,7 +513,7 @@ function drawCompletedHistory(target,j){
    cards.append(card);
   }
  }
- add(box,cards,el('p',(j.jobSince?'Opened since '+when(j.jobSince)+' · May include multiple GPU hosts · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
+ add(box,cards,el('p',(j.jobSince?'Opened since '+when(j.jobSince)+' · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
  target.append(box);
 }
 function showFlow(j){
@@ -576,7 +521,7 @@ function showFlow(j){
  p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
  p.append(el('h3','Recent job flow'));drawCompletedHistory(p,j);
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
- const c=j?.channels;p.append(el('h3','Wallet · Last 24 completed hours'));
+ const c=j?.channels;p.append(el('h3',j?.jobSince?'Canada · Last 24 completed hours':'Last 24 completed hours'));
  if(!c){p.append(el('p',U,'warn'));return;}
  const bs=c.buckets, paidHours=bs.filter(x=>Number.isFinite(x.paid));
  const high=paidHours.length?paidHours.reduce((a,b)=>b.paid>a.paid?b:a):null;
@@ -598,11 +543,13 @@ function showSpeed(j){
 function showEfficiency(j){
  const p=efficientTable;p.replaceChildren();
  const c=j?.channels,b=j?.wallet;
- table(p,['Window','FLOP / settled job','Net vouchers / paid FLOP'],[1,6,24].map(h=>{
+ table(p,['Window','FLOP / settled job','Net vouchers / paid FLOP','Paid FLOP / USD'],[1,6,24].map(h=>{
   const x=c?.windows.find(w=>w.h===h), v=b?.windows.find(w=>w.key===h+'h');
-  return [h+'h',num(div(x?.paid,x?.count)),j?.jobSince?'Wallet-wide vouchers':num(div(v?.vouchers,x?.paid))];
+  const hours=j?.jobSince?Math.min(h,Math.max(0,(j.at-j.jobSince)/H)):h;
+  return [h+'h',num(div(x?.paid,x?.count)),j?.jobSince?'Wallet-wide vouchers':num(div(v?.vouchers,x?.paid)),cost.value.trim()&&Number(cost.value)>0?num(div(x?.paid,hours*Number(cost.value))):'Set GPU cost'];
  }));
 }
+cost.oninput=()=>{try{localStorage.setItem('flop-gpu-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
 const statusDate=v=>typeof v==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(v)?Date.parse(v):NaN;
 const SLOT_DAY_MS=24*H;
 const SLOT_SNAPSHOT_LIMIT_MS=25*60*1000;
@@ -647,7 +594,7 @@ function renderStatus(s,block){
  badge('Pending close',num(metric('pending_close')));badge('DA failures (24h)',num(metric('da_failures_24h')));
  p.append(el('p',Number.isFinite(age)&&age>=0?'Data is '+Math.floor(age)+' minutes old · '+when(statusDate(s.updated_at)):'Snapshot age: '+U,age>45?'fx-red small':'small'));
 }
-function apply(j){latest=j;payoutFailed=!j?.channels;if(j?.channels)spendInsights=j;renderSpend();showFlow(j);showSpeed(j);showEfficiency(j);}
+function apply(j){latest=j;showFlow(j);showSpeed(j);showEfficiency(j);}
 async function read(path){return fetch(path,{cache:'no-store',signal:AbortSignal.timeout(55000)});}
 let busy=false, statusSeen=false;
 async function refresh(){
