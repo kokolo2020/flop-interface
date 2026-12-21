@@ -190,14 +190,15 @@ function chooseGeo(region){
 
 function renderGeo(){
  const p=geo.body;p.replaceChildren();
- const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Canada.'},el('div',null,'fx-map'));
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Norway.'},el('div',null,'fx-map'));
  p.append(m.parentNode);
  for(const d of continents)svg('path',{d,class:'land'},m);
  const own=svg('g',{},m);
- svg('circle',{cx:110,cy:49,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
- svg('title',{},own,'Your GPU · Canada (operator reported)');
- svg('text',{x:110,y:37,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · Canada');
- if(geoError){p.append(el('p','Directory counts unavailable. Canada marker is from your reported host location.','warn'));return;}
+ svg('circle',{cx:351,cy:39,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
+ svg('title',{},own,'Your GPU · Norway (operator reported)');
+ svg('text',{x:351,y:24,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · Norway');
+ p.append(el('p','Current GPU: Norway (operator reported). Wallet history may include earlier hosts.','small'));
+ if(geoError){p.append(el('p','Miner directory counts unavailable.','warn'));return;}
  if(!geoSnapshot){p.append(el('p','Loading miner directory…','small'));return;}
  const j=geoSnapshot;
  const unplaced=j.total-j.mapped;
@@ -332,7 +333,7 @@ async function refreshFees(){
   const fmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
   const cards=el('div',null,'fx-geo-grid');
   for(const w of next.windows){
-   const label={'1h':'Last 1h','6h':'Last 6h',Canada:'Since Canada switch'}[w.key];
+   const label={'1h':'Last 1h','6h':'Last 6h',Canada:'Since tracking cutoff'}[w.key];
    if(!label)continue;
    const v=typeof w.paid==='string'&&/^\d+$/.test(w.paid)?Number(w.paid)/1e18:null;
    const card=el('div');add(card,el('strong',v===null?U:v>0&&v<0.000001?'<0.000001':fmt.format(v),'money'),el('p',label+' · test FLOP','label'));cards.append(card);
@@ -456,7 +457,7 @@ function drawFlowRows(target,snapshot){
  target.replaceChildren();
  const banner=el('div',null,'fx-flow-head'), check=el('button','Check now');
  check.type='button';check.onclick=refreshFlow;
- add(banner,el('strong',snapshot?(snapshot.jobSince?'Canada · Live indexed activity':'Live indexed activity'):'Job feed unavailable',snapshot?'tone':'warn'),check);
+ add(banner,el('strong',snapshot?'Live indexed wallet activity':'Job feed unavailable',snapshot?'tone':'warn'),check);
  target.append(banner);
  if(!snapshot)return;
  const {fetchedAt}=snapshot,now=globalThis.FLOP_PREVIEW?snapshot.at:Date.now();
@@ -486,14 +487,15 @@ function drawFlowRows(target,snapshot){
  }else target.append(el('p','No channels in this lane on the latest indexed page.','small'));
  const sourceNote=el('p',rows.filter(r=>r.source==='free-broker').length+' of '+rows.length+' shown channels match a registered FLOP Free Broker payer. Unknown does not mean direct. ','small');
  const sourceLink=el('a','Official payer register'); sourceLink.href='https://docs.flop.network/docs/testnet-free-broker-voucher-register';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';sourceNote.append(sourceLink);target.append(sourceNote);
- target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded rows hide after 5 minutes; the Canada total still counts finalized refunds. Needs attention = open over 1 hour, not confirmed blocked.','small'));
+ if(Number.isFinite(snapshot.discardSince))target.append(el('p','Discarded total counts finalized refunds since '+when(snapshot.discardSince)+' Bangkok time.','small'));
+ target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded rows hide after 5 minutes. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function drawCompletedHistory(target,j){
  const box=el('div',null,'card fx-completed-history');
  const heading=el('div',null,'fx-flow-head'), openHistory=el('a','See settled jobs');
  openHistory.href='#jobs-title';
  openHistory.addEventListener('click',()=>document.getElementById('settled')?.click());
- add(heading,el('strong',(j?.jobSince||document.documentElement.dataset.jobScope==='Canada')?'Canada paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
+ add(heading,el('strong',(j?.jobSince||document.documentElement.dataset.jobScope==='Tracked wallet')?'Tracked wallet paid jobs':'All indexed paid jobs'),openHistory);box.append(heading);
  const stats=j?.channels?.completedHistory;
  if(!Number.isSafeInteger(stats?.count)||stats.count<0||!Number.isFinite(stats.paid)||stats.paid<0){
   box.append(el('p','Completed-job totals unavailable.','warn'));target.append(box);return;
@@ -513,7 +515,7 @@ function drawCompletedHistory(target,j){
    cards.append(card);
   }
  }
- add(box,cards,el('p',(j.jobSince?'Opened since '+when(j.jobSince)+' · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
+ add(box,cards,el('p',(j.jobSince?'Opened since '+when(j.jobSince)+' · May include multiple GPU hosts · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
  target.append(box);
 }
 function showFlow(j){
@@ -521,7 +523,7 @@ function showFlow(j){
  p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
  p.append(el('h3','Recent job flow'));drawCompletedHistory(p,j);
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
- const c=j?.channels;p.append(el('h3',j?.jobSince?'Canada · Last 24 completed hours':'Last 24 completed hours'));
+ const c=j?.channels;p.append(el('h3','Wallet · Last 24 completed hours'));
  if(!c){p.append(el('p',U,'warn'));return;}
  const bs=c.buckets, paidHours=bs.filter(x=>Number.isFinite(x.paid));
  const high=paidHours.length?paidHours.reduce((a,b)=>b.paid>a.paid?b:a):null;

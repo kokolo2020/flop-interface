@@ -118,10 +118,11 @@ test('missing or mismatched public miner records never imply a worker version', 
   assert.deepEqual(await r.json(),{error:'Miner worker version unavailable'});
 });
 
-test('Canada dashboard hides jobs opened before cutover even if they closed afterward', async t => {
+test('Discard reset counts finalized refund times without changing the tracked job history', async t => {
   const address='5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb';
   const cutoff=Date.parse('2026-12-18T10:15:50+07:00');
-  const at=cutoff+600000, block=1600000;
+  const reset=Date.parse('2026-12-21T08:58:08+07:00');
+  const at=reset+10000, block=1600000;
   const hash=n=>'0x'+n.toString(16).padStart(64,'0');
   const le=(n,len)=>'0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
   const rows=[
@@ -150,8 +151,9 @@ test('Canada dashboard hides jobs opened before cutover even if they closed afte
   assert.deepEqual([open.total,settled.total],[1,1]);
   assert.equal(settled.rows[0].openedAt,cutoff);
   assert.deepEqual(flow.rows.map(x=>x.id).sort(),[hash(1),hash(2),hash(3)]);
+  assert.equal(flow.discardSince,reset);
   assert.equal(flow.discardedTotal,1);
-  assert.match(await handler(new Request(base)).then(x=>x.text()),/data-job-scope="Canada"/);
+  assert.match(await handler(new Request(base)).then(x=>x.text()),/data-job-scope="Tracked wallet"/);
   assert.equal(rewards.windows[0].paid,3);
   assert.equal(rewards.windows[0].count,1);
 });
