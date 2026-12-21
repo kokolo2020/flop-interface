@@ -165,11 +165,11 @@ async function insights(){
 }
 async function recentFlow(){
  const [a,p,refunds]=await Promise.all([head(),getChannelPage(ADDRESS),
-  discardSince===null?null:memo('wallet-refund-history',60000,()=>channelHistory(ADDRESS,'timedout')).catch(()=>null)]);
+  discardSince===null?null:memo('wallet-refund-history',60000,()=>scopedHistory('timedout')).catch(()=>null)]);
  const rows=jobFlow(openedSince(p.data,ownSince),a);
  // Reset this counter by finalized refund time, not opening time or row visibility.
  const discardedTotal=refunds===null||a.at<discardSince?null:new Set(
-  jobFlow([...refunds,...p.data],a).filter(r=>r.state==='Discarded'&&r.ended>=discardSince).map(r=>r.id)
+  [...jobFlow(refunds,a),...rows].filter(r=>r.state==='Discarded'&&r.ended>=discardSince).map(r=>r.id)
  ).size;
  return {at:a.at,fetchedAt:Date.now(),jobSince:ownSince,discardSince,discardedTotal,rows};
 }

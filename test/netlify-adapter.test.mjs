@@ -127,6 +127,7 @@ test('Discard reset counts finalized refund times without changing the tracked j
   const le=(n,len)=>'0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
   const rows=[
    {status:'open',openedAt:cutoff+3000},
+   {status:'timedout',paymentStatus:'REFUNDED',openedAt:cutoff+1000,updatedAt:reset,statusBlockNumber:block-1},
    {status:'settled',openedAt:cutoff, minerPaid:'3000000000000000000',settlement:{timestamp:at-3000,blockNumber:block-2}},
    {status:'timedout',paymentStatus:'REFUNDED',openedAt:cutoff,updatedAt:cutoff+100000,statusBlockNumber:block-2},
    {status:'settled',openedAt:cutoff-1,minerPaid:'8000000000000000000',settlement:{timestamp:at-1000,blockNumber:block-1}},
@@ -150,7 +151,7 @@ test('Discard reset counts finalized refund times without changing the tracked j
   const [open,settled,flow,rewards]=await Promise.all(['/api/jobs?status=open','/api/jobs?status=settled','/api/job-flow','/api/rewards'].map(get));
   assert.deepEqual([open.total,settled.total],[1,1]);
   assert.equal(settled.rows[0].openedAt,cutoff);
-  assert.deepEqual(flow.rows.map(x=>x.id).sort(),[hash(1),hash(2),hash(3)]);
+  assert.deepEqual(flow.rows.map(x=>x.id).sort(),[hash(1),hash(2),hash(3),hash(4)]);
   assert.equal(flow.discardSince,reset);
   assert.equal(flow.discardedTotal,1);
   assert.match(await handler(new Request(base)).then(x=>x.text()),/data-job-scope="Tracked wallet"/);
