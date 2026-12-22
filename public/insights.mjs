@@ -703,11 +703,22 @@ requestAnimationFrame(()=>document.getElementById('jobs-title')?.closest('sectio
  const link=el('a','View target block on FLOPScan','small');
  link.href='https://testnet.flopscan.io/block/'+target;
  link.target='_blank';link.rel='noreferrer';
- add(card,el('strong','First miner block bonus'),headline,detail,link);
+ const clock=el('div','Estimating time…','reward');
+ clock.setAttribute('role','timer');clock.setAttribute('aria-live','off');
+ add(card,el('strong','First miner block bonus'),clock,headline,detail,link);
  const walletStatus=document.getElementById('wallet-status');
  const walletSection=walletStatus?.closest('section');
  if(walletSection)walletSection.prepend(card);else root?.prepend(card);
- let pending=false,highest=0,previousAt=0,timer=null;
+ let pending=false,highest=0,previousAt=0,timer=null,ticker=null, pace=1500, estimatedAt=0;
+ function tickBonus(){
+  if(highest>=target){clock.textContent='';return;}
+  if(!estimatedAt)return;
+  if(Date.now()-previousAt>90000){clock.textContent='Timer paused · awaiting fresh block data';return;}
+  const left=Math.ceil((estimatedAt-Date.now())/1000);
+  if(left<=0){clock.textContent='Awaiting block confirmation';return;}
+  const h=Math.floor(left/3600),m=Math.floor(left/60)%60,s=left%60;
+  clock.textContent='Est. '+[h,m,s].map(v=>String(v).padStart(2,'0')).join(':');
+ }
  const etaClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  async function refreshBonus(){
   if(pending||document.hidden||highest>=target)return;
@@ -719,25 +730,29 @@ requestAnimationFrame(()=>document.getElementById('jobs-title')?.closest('sectio
    const seen=Number(j?.at);
    if(!Number.isSafeInteger(head)||head<1||head<highest||
       !Number.isFinite(seen)||Math.abs(Date.now()-seen)>120000)throw Error();
-   const pace=highest&&head>highest?(seen-previousAt)/(head-highest):null;
+   const measured=highest&&head>highest?(seen-previousAt)/(head-highest):null;
+   if(Number.isFinite(measured)&&measured>=400&&measured<=8000)pace=pace*.65+measured*.35;
    if(head>highest){highest=head;previousAt=seen;}
    const left=Math.max(0,target-head);
    if(!left){
     headline.textContent='Bonus block reached';
     detail.textContent='Block #1,814,400 is finalized. This does not confirm a payout to this wallet.';
-    clearInterval(timer);return;
+    estimatedAt=0;tickBonus();clearInterval(ticker);clearInterval(timer);return;
    }
    headline.textContent=n.format(left)+' blocks to go';
    const estimate=seen+left*pace;
+   estimatedAt=estimate;tickBonus();
    const eta=Number.isFinite(pace)&&pace>=200&&pace<=60000&&estimate>Date.now()&&estimate-Date.now()<604800000
      ?' · Estimated '+etaClock.format(estimate)+' Bangkok time at the current pace':'';
    detail.textContent='Finalized #'+n.format(head)+' of #1,814,400'+eta+'.';
   }catch{
    headline.textContent=highest?'Last seen: '+n.format(target-highest)+' blocks left':'Countdown unavailable';
+   estimatedAt=0;clock.textContent='Timer paused · awaiting fresh block data';
    detail.textContent='Live block data unavailable. Target: #1,814,400.';
   }finally{pending=false;}
  }
  if(card.isConnected&&!globalThis.FLOP_PREVIEW){
+  ticker=setInterval(tickBonus,1000);
   timer=setInterval(refreshBonus,30000);
   addEventListener('flop-refresh',refreshBonus);
   document.addEventListener('visibilitychange',refreshBonus);
