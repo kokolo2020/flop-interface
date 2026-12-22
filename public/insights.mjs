@@ -690,3 +690,57 @@ addEventListener('flop-refresh',refreshAgentStats);
 document.addEventListener('visibilitychange',refreshAgentStats);
 if(!globalThis.FLOP_PREVIEW)setInterval(refreshAgentStats,180000);
 requestAnimationFrame(()=>document.getElementById('jobs-title')?.closest('section')?.after(agentStats.s));
+
+// First testnet miner bonus: finalized-block countdown, separate from wallet credits.
+{
+ const target=1814400;
+ const card=el('aside',null,'card panel');
+ card.id='bonus-countdown';
+ card.setAttribute('aria-label','First miner block bonus');
+ const headline=el('div','Checking finalized block…','money');
+ headline.setAttribute('role','status');
+ const detail=el('p','Target: block #1,814,400.','small');
+ const link=el('a','View target block on FLOPScan','small');
+ link.href='https://testnet.flopscan.io/block/'+target;
+ link.target='_blank';link.rel='noreferrer';
+ add(card,el('strong','First miner block bonus'),headline,detail,link);
+ const walletStatus=document.getElementById('wallet-status');
+ const walletSection=walletStatus?.closest('section');
+ if(walletSection)walletSection.prepend(card);else root?.prepend(card);
+ let pending=false,highest=0,previousAt=0,timer=null;
+ const etaClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ async function refreshBonus(){
+  if(pending||document.hidden||highest>=target)return;
+  pending=true;
+  try{
+   const response=await fetch('/api/balances',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+   if(!response.ok)throw Error();
+   const j=await response.json(), head=j?.block;
+   const seen=Number(j?.at);
+   if(!Number.isSafeInteger(head)||head<1||head<highest||
+      !Number.isFinite(seen)||Math.abs(Date.now()-seen)>120000)throw Error();
+   const pace=highest&&head>highest?(seen-previousAt)/(head-highest):null;
+   if(head>highest){highest=head;previousAt=seen;}
+   const left=Math.max(0,target-head);
+   if(!left){
+    headline.textContent='Bonus block reached';
+    detail.textContent='Block #1,814,400 is finalized. This does not confirm a payout to this wallet.';
+    clearInterval(timer);return;
+   }
+   headline.textContent=n.format(left)+' blocks to go';
+   const estimate=seen+left*pace;
+   const eta=Number.isFinite(pace)&&pace>=200&&pace<=60000&&estimate>Date.now()&&estimate-Date.now()<604800000
+     ?' · Estimated '+etaClock.format(estimate)+' Bangkok time at the current pace':'';
+   detail.textContent='Finalized #'+n.format(head)+' of #1,814,400'+eta+'.';
+  }catch{
+   headline.textContent=highest?'Last seen: '+n.format(target-highest)+' blocks left':'Countdown unavailable';
+   detail.textContent='Live block data unavailable. Target: #1,814,400.';
+  }finally{pending=false;}
+ }
+ if(card.isConnected&&!globalThis.FLOP_PREVIEW){
+  timer=setInterval(refreshBonus,30000);
+  addEventListener('flop-refresh',refreshBonus);
+  document.addEventListener('visibilitychange',refreshBonus);
+  refreshBonus();
+ }
+}
