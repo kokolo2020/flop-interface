@@ -72,3 +72,7 @@ Add a `slots` object to `public/status.json` only if you want aggregate slot cou
 - `active_slot_seconds`: sum of active slots multiplied by covered seconds, over the same intervals.
 
 Use the snapshot's `updated_at` as its sample time. Reset the two accumulators at 07:00 Bangkok; restart the averaging window if the slot limit changes rather than mixing limits. Snapshots older than 25 minutes and invalid/missing numbers are unavailable. The average divides active slot-seconds by observed seconds and displays coverage. No sampler is installed by this dashboard change.
+
+### Live miner directory
+
+Open `/miners.html` for a responsive, read-only view of the Hayes FLOP Tribe community directory. Its same-origin API, `/api/miner-directory`, returns only public miner metadata and aggregate settlement counts, with genesis and freshness validation. The GPU comparison shows the median indexed six-hour jobs among currently ready wallets with reported GPU families, not performance per GPU or earnings. Unknown values remain unavailable. Refreshes occur every 90 seconds while visible. No wallet or miner operations are exposed.
