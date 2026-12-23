@@ -17,35 +17,26 @@ test('flow highlights new incoming and observed exit, not every initial row or d
  check('[{...b,state:"Completed"}]',[]);
 });
 
-test('live view expires completed jobs after 15 minutes and refunds after 5 minutes',()=>{
+test('live view keeps the latest twenty regardless of job age or state',()=>{
  const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
- const start=source.indexOf('const COMPLETED_VISIBLE_MS');
+ const start=source.indexOf('const FLOW_VISIBLE_LIMIT');
  const end=source.indexOf('function observeFlow',start);
- const ctx={rows:[
-  {id:'recent',state:'Completed',ended:1000001},
-  {id:'boundary',state:'Completed',ended:1000000},
-  {id:'expired',state:'Completed',ended:999999},
-  {id:'old-open',state:'Needs attention',ended:null},
-  {id:'recent-refund',state:'Discarded',ended:1600001},
-  {id:'refund-boundary',state:'Discarded',ended:1600000},
-  {id:'expired-refund',state:'Discarded',ended:1599999},
- ]};
- runInNewContext(source.slice(start,end),ctx);
- assert.equal(runInNewContext('recentFlowRows(rows,1900000).map(x=>x.id).join()',ctx),'recent,boundary,old-open,recent-refund,refund-boundary');
- assert.equal(ctx.rows.length,7);
+ const rows=Array.from({length:25},(_,i)=>({id:i,state:['Completed','Discarded','Incoming'][i%3],opened:i+1,ended:i%3===2?null:i+1}));
+ const ctx={rows};runInNewContext(source.slice(start,end),ctx);
+ assert.equal(runInNewContext('recentFlowRows(rows).length',ctx),20);
+ assert.equal(runInNewContext('recentFlowRows(rows).map(x=>x.id).join()',ctx),Array.from({length:20},(_,i)=>24-i).join());
+ assert.equal(ctx.rows.length,25);
 });
-
-test('Canada discard counter includes expired rows and distinguishes unavailable from zero',()=>{
+test('cumulative job counters never depend on the twenty visible rows',()=>{
  const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
- const start=source.indexOf('const COMPLETED_VISIBLE_MS');
+ const start=source.indexOf('const FLOW_VISIBLE_LIMIT');
  const end=source.indexOf('function observeFlow',start);
- const ctx={rows:[{state:'Discarded',ended:1000}]};
+ const ctx={snapshot:{jobSince:1,totals:{incoming:100,completed:70,discarded:25,needsAttention:5}},rows:[{state:'Completed'}]};
  runInNewContext(source.slice(start,end),ctx);
- const display='recentFlowRows(rows,310000)';
- assert.equal(runInNewContext(display+'.length',ctx),0);
- assert.equal(runInNewContext("flowLaneCount('Discarded',"+display+",{jobSince:1,discardedTotal:12})",ctx),'12');
- assert.equal(runInNewContext("flowLaneCount('Discarded',[],{jobSince:1,discardedTotal:0})",ctx),'0');
- assert.equal(runInNewContext("flowLaneCount('Discarded',[],{jobSince:1,discardedTotal:null})",ctx),'Unavailable');
+ for(const [lane,value] of [['Incoming','100'],['Completed','70'],['Discarded','25'],['Needs attention','5']])
+  assert.equal(runInNewContext('flowLaneCount('+JSON.stringify(lane)+',rows,snapshot)',ctx),value);
+ assert.equal(runInNewContext("flowLaneCount('Discarded',[],{jobSince:1,totals:{discarded:0}})",ctx),'0');
+ assert.equal(runInNewContext("flowLaneCount('Discarded',[],{jobSince:1,totals:null})",ctx),'Unavailable');
 });
 
 test('slot average uses observed time and resets at 07:00 Bangkok',()=>{

@@ -154,10 +154,30 @@ test('New reporting date excludes previous jobs and counts tracked finalized ref
   assert.deepEqual(flow.rows.map(x=>x.id).sort(),[hash(1),hash(2),hash(3),hash(4)]);
   assert.equal(flow.discardSince,reset);
   assert.equal(flow.discardedTotal,2);
+  assert.deepEqual(flow.totals,{incoming:4,completed:1,discarded:2,needsAttention:0,open:1});
   assert.match(await handler(new Request(base)).then(x=>x.text()),/Reporting starts 23 Dec 2026 · 00:00 Bangkok time/);
   assert.equal(rewards.windows[0].paid,3);
   assert.equal(rewards.windows[0].count,1);
   assert.equal(insights.jobSince,cutoff);
   assert.deepEqual(insights.channels.counts,{incoming:4,discarded:2,open:1});
   assert.equal(insights.channels.completedHistory.paid,3);
+});
+
+test('job flow returns exactly latest 20 while full-period counters retain all jobs',async t=>{
+ const address='5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb',cutoff=Date.parse('2026-12-23T00:00:00+07:00'),at=cutoff+180000,block=1700000;
+ const hash=n=>'0x'+n.toString(16).padStart(64,'0');
+ const le=(n,len)=>'0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
+ const rows=Array.from({length:25},(_,i)=>{
+  const status=i%3===0?'settled':i%3===1?'timedout':'open';
+  return {miner:address,channelId:hash(i+1),openedAt:cutoff+25000-i*1000,openedBlock:block-30-i,observationHead:'finalized',status,
+    ...(status==='settled'?{minerPaid:'1000000000000000000',settlement:{timestamp:at-i*1000,blockNumber:block-2}}:status==='timedout'?{paymentStatus:'REFUNDED',updatedAt:at-i*1000,statusBlockNumber:block-1}:{})};
+ });
+ t.mock.method(globalThis,'fetch',async (input,init)=>{
+  if(new URL(input).hostname==='testnet.flopscan.io')return Response.json({data:rows,pagination:{offset:0,total:25,limit:100}});
+  return Response.json(JSON.parse(init.body).map(({id,method,params})=>({id,result:method==='chain_getFinalizedHead'?hash(block):method==='chain_getBlockHash'&&params[0]===0?'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800':method==='chain_getHeader'?{number:'0x'+block.toString(16)}:le(at,8)})));
+ });
+ const handler=createDashboardHandler({...env,FLOP_MINER_ADDRESS:address,FLOP_STORAGE_SUFFIX:'1'.repeat(96)});
+ const r=await handler(new Request(base+'/api/job-flow'));assert.equal(r.status,200);const j=await r.json();
+ assert.equal(j.rows.length,20);assert.deepEqual(j.totals,{incoming:25,completed:9,discarded:8,needsAttention:0,open:8});
+ assert.ok(j.rows.every((row,i)=>i===0||(row.ended??row.opened)<=(j.rows[i-1].ended??j.rows[i-1].opened)));
 });

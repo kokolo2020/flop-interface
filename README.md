@@ -76,3 +76,5 @@ Use the snapshot's `updated_at` as its sample time. Reset the two accumulators a
 ### Live miner directory
 
 Open `/miners.html` for a responsive, read-only view of the Hayes FLOP Tribe community directory. Its same-origin API, `/api/miner-directory`, returns only public miner metadata and aggregate settlement counts, with genesis and freshness validation. The GPU comparison shows the median indexed six-hour jobs among currently ready wallets with reported GPU families, not performance per GPU or earnings. Unknown values remain unavailable. Refreshes occur every 90 seconds while visible. No wallet or miner operations are exposed.
+
+The recent wallet job list retains the latest 20 finalized indexed channels by open/close event time; incoming, completed and discarded totals count the entire reporting cohort, independent of the visible rows.
