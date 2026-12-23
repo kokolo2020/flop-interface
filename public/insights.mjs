@@ -318,9 +318,6 @@ async function refreshNetwork(){
  finally{networkBusy=false;}
 }
 
-const fees=section('Fees paid','Source: Finalized on-chain transaction fees paid by your miner wallet, including evidence submissions and charged failures. Excludes GPU rental.');
-root.prepend(fees.s);
-fees.body.textContent=U;
 let feesBusy=false,feeSnapshot=null,netCards=null;
 // Only subtract a fee total with the exact same reporting boundary.
 // Unknown fees are not zero and independent snapshot times are disclosed.
@@ -339,7 +336,7 @@ function renderNetCards(){
  netNode.textContent=num(net);
  netNode.style.color=net!==null&&net<0?'var(--warning)':'';
  note.textContent=net===null?'Net unavailable until verified fee history is available.':
-  'Gross through '+when(at)+' · Fees through '+when(feeSnapshot.at)+' · Not wallet balance or GPU profit.';
+  'Gross through '+when(at)+' · Finalized network fees through '+when(feeSnapshot.at)+' · Excludes GPU rental.';
 }
 async function refreshFees(){
  if(document.hidden||feesBusy)return;
@@ -349,17 +346,8 @@ async function refreshFees(){
   if(!r.ok)throw Error();
   const next=await r.json();
   if(!Array.isArray(next.windows)||!Number.isSafeInteger(next.at))throw Error();
-  const fmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
-  const cards=el('div',null,'fx-geo-grid');
-  for(const w of next.windows){
-   const label={'1h':'Last 1h','6h':'Last 6h',Canada:'Total fees paid since reset'}[w.key];
-   if(!label)continue;
-   const v=typeof w.paid==='string'&&/^\d+$/.test(w.paid)?Number(w.paid)/1e18:null;
-   const card=el('div');add(card,el('strong',v===null?U:v>0&&v<0.000001?'<0.000001':fmt.format(v),'money'),el('p',label+' · test FLOP','label'));cards.append(card);
-  }
-  fees.body.replaceChildren(cards,el('p', 'Finalized through '+when(next.at)+(next.since?' · Fees counted by transaction time since '+when(next.since):''),'small'));
   feeSnapshot=next;
- }catch{fees.body.textContent=U;feeSnapshot=null;}finally{feesBusy=false;renderNetCards();}
+ }catch{feeSnapshot=null;}finally{feesBusy=false;renderNetCards();}
 }
 
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
@@ -547,9 +535,9 @@ function drawCompletedHistory(target,j){
  target.append(box);
 }
 function showFlow(j){
- const p=flow.body;p.replaceChildren();flowMap=map(p);
+ const p=flow.body;p.replaceChildren();drawCompletedHistory(p,j);flowMap=map(p);
  p.append(el('p','Illustrative routes only. FLOPScan shows public agent wallets, not their geographic locations.','small'));
- p.append(el('h3','Recent job flow'));drawCompletedHistory(p,j);
+ p.append(el('h3','Recent job flow'));
  flowCurrent=el('div');p.append(flowCurrent);drawFlowRows(flowCurrent,flowSnapshot);
  const c=j?.channels;p.append(el('h3','Wallet · Last 24 completed hours within reporting period'));
  if(!c){p.append(el('p',U,'warn'));return;}
@@ -719,71 +707,3 @@ document.addEventListener('visibilitychange',refreshAgentStats);
 if(!globalThis.FLOP_PREVIEW)setInterval(refreshAgentStats,180000);
 requestAnimationFrame(()=>document.getElementById('jobs-title')?.closest('section')?.after(agentStats.s));
 
-// First testnet miner bonus: finalized-block countdown, separate from wallet credits.
-{
- const target=1814400;
- const card=el('aside',null,'card panel');
- card.id='bonus-countdown';
- card.setAttribute('aria-label','First miner block bonus');
- const headline=el('div','Checking finalized block…','money');
- headline.setAttribute('role','status');
- const detail=el('p','Target: block #1,814,400.','small');
- const link=el('a','View target block on FLOPScan','small');
- link.href='https://testnet.flopscan.io/block/'+target;
- link.target='_blank';link.rel='noreferrer';
- const clock=el('div','Estimating time…','reward');
- clock.setAttribute('role','timer');clock.setAttribute('aria-live','off');
- add(card,el('strong','First miner block bonus'),clock,headline,detail,link);
- const walletStatus=document.getElementById('wallet-status');
- const walletSection=walletStatus?.closest('section');
- if(walletSection)walletSection.prepend(card);else root?.prepend(card);
- let pending=false,highest=0,previousAt=0,timer=null,ticker=null, pace=1500, estimatedAt=0;
- function tickBonus(){
-  if(highest>=target){clock.textContent='';return;}
-  if(!estimatedAt)return;
-  if(Date.now()-previousAt>90000){clock.textContent='Timer paused · awaiting fresh block data';return;}
-  const left=Math.ceil((estimatedAt-Date.now())/1000);
-  if(left<=0){clock.textContent='Awaiting block confirmation';return;}
-  const h=Math.floor(left/3600),m=Math.floor(left/60)%60,s=left%60;
-  clock.textContent='Est. '+[h,m,s].map(v=>String(v).padStart(2,'0')).join(':');
- }
- const etaClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
- async function refreshBonus(){
-  if(pending||document.hidden||highest>=target)return;
-  pending=true;
-  try{
-   const response=await fetch('/api/balances',{cache:'no-store',signal:AbortSignal.timeout(12000)});
-   if(!response.ok)throw Error();
-   const j=await response.json(), head=j?.block;
-   const seen=Number(j?.at);
-   if(!Number.isSafeInteger(head)||head<1||head<highest||
-      !Number.isFinite(seen)||Math.abs(Date.now()-seen)>120000)throw Error();
-   const measured=highest&&head>highest?(seen-previousAt)/(head-highest):null;
-   if(Number.isFinite(measured)&&measured>=400&&measured<=8000)pace=pace*.65+measured*.35;
-   if(head>highest){highest=head;previousAt=seen;}
-   const left=Math.max(0,target-head);
-   if(!left){
-    headline.textContent='Bonus block reached';
-    detail.textContent='Block #1,814,400 is finalized. This does not confirm a payout to this wallet.';
-    estimatedAt=0;tickBonus();clearInterval(ticker);clearInterval(timer);return;
-   }
-   headline.textContent=n.format(left)+' blocks to go';
-   const estimate=seen+left*pace;
-   estimatedAt=estimate;tickBonus();
-   const eta=Number.isFinite(pace)&&pace>=200&&pace<=60000&&estimate>Date.now()&&estimate-Date.now()<604800000
-     ?' · Estimated '+etaClock.format(estimate)+' Bangkok time at the current pace':'';
-   detail.textContent='Finalized #'+n.format(head)+' of #1,814,400'+eta+'.';
-  }catch{
-   headline.textContent=highest?'Last seen: '+n.format(target-highest)+' blocks left':'Countdown unavailable';
-   estimatedAt=0;clock.textContent='Timer paused · awaiting fresh block data';
-   detail.textContent='Live block data unavailable. Target: #1,814,400.';
-  }finally{pending=false;}
- }
- if(card.isConnected&&!globalThis.FLOP_PREVIEW){
-  ticker=setInterval(tickBonus,1000);
-  timer=setInterval(refreshBonus,30000);
-  addEventListener('flop-refresh',refreshBonus);
-  document.addEventListener('visibilitychange',refreshBonus);
-  refreshBonus();
- }
-}

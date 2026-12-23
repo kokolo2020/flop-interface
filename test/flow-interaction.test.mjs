@@ -112,3 +112,12 @@ test('net reporting uses exact same-cutoff total paid fees, including negative a
  assert.deepEqual(run('netReportingTotals(51,since,{...fees,since:999})'),{paid:null,net:null});
  assert.deepEqual(run('netReportingTotals(51,since,null)'),{paid:null,net:null});
 });
+
+test('dashboard removes expired bonus and duplicate fee cards while keeping total and net',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/bonus-countdown|First miner block bonus|const fees=section/);
+ assert.match(source,/Total fees paid · FLOP/);
+ assert.match(source,/Net FLOP since reset/);
+ assert.match(source,/feeSnapshot=next/);
+ assert.match(source,/drawCompletedHistory\(p,j\);flowMap=map\(p\)/);
+});
