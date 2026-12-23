@@ -155,7 +155,10 @@ test('New reporting date excludes previous jobs and counts tracked finalized ref
   assert.equal(flow.discardSince,reset);
   assert.equal(flow.discardedTotal,2);
   assert.deepEqual(flow.totals,{incoming:4,completed:1,discarded:2,needsAttention:0,open:1});
-  assert.match(await handler(new Request(base)).then(x=>x.text()),/Reporting starts 23 Dec 2026 · 17:42 Bangkok time/);
+  const dashboard=await handler(new Request(base)).then(x=>x.text());
+  assert.match(dashboard,/Reporting starts 23 Dec 2026 · 17:42 Bangkok time/);
+  assert.match(dashboard,/386,388 G_n\/s/);
+  assert.match(dashboard,/24 Dec 18:25 Bangkok/);
   assert.equal(rewards.windows[0].paid,3);
   assert.equal(rewards.windows[0].count,1);
   assert.equal(insights.jobSince,cutoff);
