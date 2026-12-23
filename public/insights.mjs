@@ -321,7 +321,26 @@ async function refreshNetwork(){
 const fees=section('Fees paid','Source: Finalized on-chain transaction fees paid by your miner wallet, including evidence submissions and charged failures. Excludes GPU rental.');
 root.prepend(fees.s);
 fees.body.textContent=U;
-let feesBusy=false;
+let feesBusy=false,feeSnapshot=null,netCards=null;
+// Only subtract a fee total with the exact same reporting boundary.
+// Unknown fees are not zero and independent snapshot times are disclosed.
+function netReportingTotals(gross, since, fees){
+ const row=fees?.since===since&&Number.isSafeInteger(since)&&Number.isSafeInteger(fees?.at)&&fees.at>=since
+  ?fees.windows?.find(w=>w.from===since&&(w.key==='Canada'||w.key==='SinceReset')):null;
+ const paid=typeof row?.paid==='string'&&/^\d+$/.test(row.paid)?Number(row.paid)/1e18:null;
+ const verified=Number.isFinite(paid)&&paid>=0?paid:null;
+ return {paid:verified,net:Number.isFinite(gross)&&gross>=0&&verified!==null?gross-verified:null};
+}
+function renderNetCards(){
+ if(!netCards)return;
+ const {gross,since,paidNode,netNode,note,at}=netCards;
+ const {paid,net}=netReportingTotals(gross,since,feeSnapshot);
+ paidNode.textContent=num(paid);
+ netNode.textContent=num(net);
+ netNode.style.color=net!==null&&net<0?'var(--warning)':'';
+ note.textContent=net===null?'Net unavailable until verified fee history is available.':
+  'Gross through '+when(at)+' · Fees through '+when(feeSnapshot.at)+' · Not wallet balance or GPU profit.';
+}
 async function refreshFees(){
  if(document.hidden||feesBusy)return;
  feesBusy=true;
@@ -339,7 +358,8 @@ async function refreshFees(){
    const card=el('div');add(card,el('strong',v===null?U:v>0&&v<0.000001?'<0.000001':fmt.format(v),'money'),el('p',label+' · test FLOP','label'));cards.append(card);
   }
   fees.body.replaceChildren(cards,el('p', 'Finalized through '+when(next.at)+(next.since?' · Fees counted by transaction time since '+when(next.since):''),'small'));
- }catch{fees.body.textContent=U;}finally{feesBusy=false;}
+  feeSnapshot=next;
+ }catch{fees.body.textContent=U;feeSnapshot=null;}finally{feesBusy=false;renderNetCards();}
 }
 
 const speed=section('Settlement speed','Source: Average elapsed time from on-chain open to settlement for timed, finalized FLOPScan channels in each rolling window.');
@@ -491,6 +511,7 @@ function drawFlowRows(target,snapshot){
  target.append(el('p','Completed jobs clear from this view after 15 minutes. Discarded rows hide after 5 minutes. Needs attention = open over 1 hour, not confirmed blocked.','small'));
 }
 function drawCompletedHistory(target,j){
+ netCards=null;
  const box=el('div',null,'card fx-completed-history');
  const heading=el('div',null,'fx-flow-head'), openHistory=el('a','See settled jobs');
  openHistory.href='#jobs-title';
@@ -501,8 +522,16 @@ function drawCompletedHistory(target,j){
   box.append(el('p','Completed-job totals unavailable.','warn'));target.append(box);return;
  }
  const cards=el('div',null,'fx-geo-grid');
- for(const [label,value] of [['Total incoming jobs',num(j.channels.counts?.incoming)],['Currently open',num(j.channels.counts?.open)],['Total discarded',num(j.channels.counts?.discarded)],['Completed and paid',num(stats.count)],['Total fees received (gross settlement FLOP)',num(stats.paid)]]){
+ for(const [label,value] of [['Total incoming jobs',num(j.channels.counts?.incoming)],['Currently open',num(j.channels.counts?.open)],['Total discarded',num(j.channels.counts?.discarded)],['Completed and paid',num(stats.count)],['Gross received · FLOP',num(stats.paid)]]){
   const card=el('div');add(card,el('strong',value,'money'),el('p',label,'label'));cards.append(card);
+ }
+ if(Number.isSafeInteger(j.jobSince)){
+  const paidNode=el('strong',U,'money'),netNode=el('strong',U,'money'),note=el('p',null,'small');
+  for(const [label,value] of [['Total fees paid · FLOP',paidNode],['Net FLOP since reset',netNode]]){
+   const card=el('div');add(card,value,el('p',label,'label'));cards.append(card);
+  }
+  netCards={gross:stats.paid,since:j.jobSince,at:j.at,paidNode,netNode,note};
+  renderNetCards();
  }
  if(stats.count>0){
   const payoutFmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:6});
@@ -516,6 +545,7 @@ function drawCompletedHistory(target,j){
   }
  }
  add(box,cards,el('p',(j.jobSince?'Jobs opened since '+when(j.jobSince)+' · May include multiple GPU hosts · ':'')+'Finalized through '+when(j.at)+' · Gross, before fees. Live rows age out; paid totals stay.','small'));
+ if(netCards)box.append(netCards.note);
  target.append(box);
 }
 function showFlow(j){

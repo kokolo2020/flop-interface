@@ -107,3 +107,17 @@ test('map drill-down searches all miners and isolates unplaced entries',()=>{
  assert.equal(get('All','  JaPaN  '),'XYZ9');
  assert.equal(get('All','abc8'),'ABC8');
 });
+
+test('net reporting uses exact same-cutoff total paid fees, including negative and unavailable net',()=>{
+ const source=readFileSync(new URL('../public/insights.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('function netReportingTotals('),end=source.indexOf('function renderNetCards(',start);
+ const ctx={since:1000,fees:{since:1000,at:2000,windows:[{key:'1h',from:1000,paid:'900000000000000000'},{key:'Canada',from:1000,paid:'2500000000000000000'}]}};
+ runInNewContext(source.slice(start,end),ctx);
+ const run=expr=>JSON.parse(runInNewContext('JSON.stringify('+expr+')',ctx));
+ assert.deepEqual(run('netReportingTotals(51,since,fees)'),{paid:2.5,net:48.5});
+ assert.deepEqual(run('netReportingTotals(1,since,fees)'),{paid:2.5,net:-1.5});
+ assert.deepEqual(run('netReportingTotals(0,since,{...fees,windows:[{key:"Canada",from:since,paid:"0"}]})'),{paid:0,net:0});
+ assert.deepEqual(run('netReportingTotals(51,since,{...fees,windows:[{key:"Canada",from:since,paid:null}]})'),{paid:null,net:null});
+ assert.deepEqual(run('netReportingTotals(51,since,{...fees,since:999})'),{paid:null,net:null});
+ assert.deepEqual(run('netReportingTotals(51,since,null)'),{paid:null,net:null});
+});
