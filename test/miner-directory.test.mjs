@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {publicMinerDirectory} from '../miner-directory.mjs';
-import {gpuFamily,filterRows,success,compareFamily} from '../public/miners.mjs';
+import {gpuFamily,filterRows,success,compareFamily,rankGpuFamilies,MY_MINER} from '../public/miners.mjs';
 const at=Date.parse('2026-12-23T08:30:00Z');
 const payload={network:'flop-testnet',genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',updatedAt:new Date(at).toISOString(),statsThroughBlock:1861484,statsWindowHours:21.99,totalCount:3,miners:[
  {miner:'5'+'A'.repeat(47),name:'H100 one',gpu:'1x NVIDIA H100 SXM',modelFamily:'Qwen3-14B',ready:true,settled6h:548,timedOut6h:74,settled24h:1600,endpoint:'https://private.example',key:'never included'},
@@ -35,4 +35,20 @@ test('dashboard exposes the directory as a read-only sanitized API',async t=>{
  assert.equal((await resp.json()).rows.length,3);
  assert.equal((await handler(new Request('https://monitor.example/api/miner-directory',{method:'POST'}))).status,405);
  assert.match(await handler(new Request('https://monitor.example/')).then(r=>r.text()),/href="\/miners.html"/);
+});
+
+test('rankings use separate time windows and comparable cohorts including zero-job wallets',()=>{
+ const r=(gpu,settled6h,settled24h,discarded24h,ready=true,model='Qwen3-14B')=>({gpu,name:gpu+'-'+settled6h,settled6h,settled24h,discarded24h,discarded6h:0,ready,model});
+ const rows=[r('RTX PRO 6000 Blackwell',5,500,100),r('RTX PRO 6000',0,0,0,false),r('H100',10,200,10),r('A100',15,100,0,true,'Qwen3-8B'),r('Unknown',1000,3000,0),r('RTX 5090',null,null,null)];
+ const ranked=rankGpuFamilies(rows);
+ assert.equal(ranked[0].family,'RTX PRO 6000');
+ assert.equal(ranked[0].median,250);
+ assert.equal(ranked[0].total,500);
+ assert.equal(ranked[0].listed,2);
+ assert.ok(Math.abs(ranked[0].timeout-100/6)<1e-9);
+ assert.equal(rankGpuFamilies(rows,{hours:6})[0].family,'A100');
+ assert.equal(rankGpuFamilies(rows,{model:'Qwen3-14B',ready:'ready',sort:'timeout'})[0].family,'H100');
+ assert.equal(ranked.at(-1).median,null);
+ assert.ok(!ranked.some(x=>x.family==='Other/unknown'));
+ assert.equal(MY_MINER,'5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb');
 });
