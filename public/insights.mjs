@@ -190,14 +190,14 @@ function chooseGeo(region){
 
 function renderGeo(){
  const p=geo.body;p.replaceChildren();
- const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in Norway.'},el('div',null,'fx-map'));
+ const m=svg('svg',{viewBox:'0 0 720 215',role:'group','aria-label':'Interactive miner location map; select a region to see its miners. Your miner is marked separately in New York.'},el('div',null,'fx-map'));
  p.append(m.parentNode);
  for(const d of continents)svg('path',{d,class:'land'},m);
  const own=svg('g',{},m);
- svg('circle',{cx:351,cy:39,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
- svg('title',{},own,'Your GPU · Norway (operator reported)');
- svg('text',{x:351,y:24,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · Norway');
- p.append(el('p','Current GPU: Norway (operator reported). Wallet history may include earlier hosts.','small'));
+ svg('circle',{cx:187,cy:60,r:5,style:'fill:#ffd794;stroke:#151f30;stroke-width:2'},own);
+ svg('title',{},own,'Your GPU · New York · RTX PRO 6000 (operator reported)');
+ svg('text',{x:187,y:43,'text-anchor':'middle',style:'fill:#ffd794'},own,'Your GPU · New York');
+ p.append(el('p','Current GPU: New York · RTX PRO 6000 · Qwen3-14B (operator reported). Reporting starts at 17:42 Bangkok; pre-move chain history is retained.','small'));
  if(geoError){p.append(el('p','Miner directory counts unavailable.','warn'));return;}
  if(!geoSnapshot){p.append(el('p','Loading miner directory…','small'));return;}
  const j=geoSnapshot;
@@ -372,7 +372,7 @@ health.s.hidden=true;
 const peerButton=el('button','Load comparison'),peerBody=el('div',U,'small');peerButton.type='button';add(peers.body,peerButton,peerBody);
 const cost=el('input',null,'fx-cost');Object.assign(cost,{type:'number',min:'0',step:'any',inputMode:'decimal',placeholder:'USD/hour'});
 const costLabel=el('label','GPU cost (USD/hour, optional) '), efficientTable=el('div');costLabel.append(cost);add(efficiency.body,costLabel,efficientTable);
-try{cost.value=localStorage.getItem('flop-gpu-usd-per-hour')||'';}catch{}
+try{cost.value=localStorage.getItem('flop-pro6000-usd-per-hour')||'1.398';}catch{}
 let latest=null;
 for(const x of [flow.body,speed.body,efficientTable])x.textContent=U;
 function table(target,headers,rows){
@@ -579,7 +579,7 @@ function showEfficiency(j){
   return [h+'h',num(div(x?.paid,x?.count)),j?.jobSince?'Wallet-wide vouchers':num(div(v?.vouchers,x?.paid)),cost.value.trim()&&Number(cost.value)>0?num(div(x?.paid,hours*Number(cost.value))):'Set GPU cost'];
  }));
 }
-cost.oninput=()=>{try{localStorage.setItem('flop-gpu-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
+cost.oninput=()=>{try{localStorage.setItem('flop-pro6000-usd-per-hour',cost.value);}catch{}showEfficiency(latest);};
 const statusDate=v=>typeof v==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(v)?Date.parse(v):NaN;
 const SLOT_DAY_MS=24*H;
 const SLOT_SNAPSHOT_LIMIT_MS=25*60*1000;
