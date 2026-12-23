@@ -118,16 +118,16 @@ test('missing or mismatched public miner records never imply a worker version', 
   assert.deepEqual(await r.json(),{error:'Miner worker version unavailable'});
 });
 
-test('Discard reset counts finalized refund times without changing the tracked job history', async t => {
+test('New reporting date excludes previous jobs and counts tracked finalized refunds', async t => {
   const address='5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb';
-  const cutoff=Date.parse('2026-12-18T10:15:50+07:00');
-  const reset=Date.parse('2026-12-21T08:58:08+07:00');
-  const at=reset+10000, block=1600000;
+  const cutoff=Date.parse('2026-12-23T00:00:00+07:00');
+  const reset=Date.parse('2026-12-23T00:00:00+07:00');
+  const at=reset+120000, block=1600000;
   const hash=n=>'0x'+n.toString(16).padStart(64,'0');
   const le=(n,len)=>'0x'+BigInt(n).toString(16).padStart(len*2,'0').match(/../g).reverse().join('');
   const rows=[
    {status:'open',openedAt:cutoff+3000},
-   {status:'timedout',paymentStatus:'REFUNDED',openedAt:cutoff+1000,updatedAt:reset,statusBlockNumber:block-1},
+   {status:'timedout',paymentStatus:'REFUNDED',openedAt:cutoff+1000,updatedAt:reset+2000,statusBlockNumber:block-1},
    {status:'settled',openedAt:cutoff, minerPaid:'3000000000000000000',settlement:{timestamp:at-3000,blockNumber:block-2}},
    {status:'timedout',paymentStatus:'REFUNDED',openedAt:cutoff,updatedAt:cutoff+100000,statusBlockNumber:block-2},
    {status:'settled',openedAt:cutoff-1,minerPaid:'8000000000000000000',settlement:{timestamp:at-1000,blockNumber:block-1}},
@@ -148,13 +148,16 @@ test('Discard reset counts finalized refund times without changing the tracked j
   });
   const handler=createDashboardHandler({...env,FLOP_MINER_ADDRESS:address});
   const get=async path=>{const res=await handler(new Request(base+path));assert.equal(res.status,200);return res.json();};
-  const [open,settled,flow,rewards]=await Promise.all(['/api/jobs?status=open','/api/jobs?status=settled','/api/job-flow','/api/rewards'].map(get));
+  const [open,settled,flow,rewards,insights]=await Promise.all(['/api/jobs?status=open','/api/jobs?status=settled','/api/job-flow','/api/rewards','/api/insights'].map(get));
   assert.deepEqual([open.total,settled.total],[1,1]);
   assert.equal(settled.rows[0].openedAt,cutoff);
   assert.deepEqual(flow.rows.map(x=>x.id).sort(),[hash(1),hash(2),hash(3),hash(4)]);
   assert.equal(flow.discardSince,reset);
-  assert.equal(flow.discardedTotal,1);
-  assert.match(await handler(new Request(base)).then(x=>x.text()),/data-job-scope="Tracked wallet"/);
+  assert.equal(flow.discardedTotal,2);
+  assert.match(await handler(new Request(base)).then(x=>x.text()),/Reporting starts 23 Dec 2026 · 00:00 Bangkok time/);
   assert.equal(rewards.windows[0].paid,3);
   assert.equal(rewards.windows[0].count,1);
+  assert.equal(insights.jobSince,cutoff);
+  assert.deepEqual(insights.channels.counts,{incoming:4,discarded:2,open:1});
+  assert.equal(insights.channels.completedHistory.paid,3);
 });

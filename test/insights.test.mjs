@@ -72,3 +72,18 @@ test('completed history counts paid jobs older than the live window, not refunds
  assert.deepEqual(summarizeChannels([rows[2]],{at,block}).completedHistory,{count:0,paid:0,lowest:null,highest:null});
  assert.equal(summarizeChannels([...rows,settled('bad',2,null)],{at,block}).completedHistory,null);
 });
+
+test('cumulative incoming counts include settled, discarded and still-open finalized channels',()=>{
+ const at=Date.parse('2026-12-23T15:12:00+07:00'),block=100;
+ const base={observationHead:'finalized',openedAt:at-HOUR*2,openedBlock:80};
+ const rows=[
+  {...base,channelId:'paid',status:'settled',minerPaid:'2000000000000000000',settlement:{timestamp:at-HOUR,blockNumber:90}},
+  {...base,channelId:'refund',status:'timedout',paymentStatus:'REFUNDED',updatedAt:at-HOUR,statusBlockNumber:90},
+  {...base,channelId:'open',status:'open'},
+  {...base,channelId:'pending',status:'open',observationHead:'best'}
+ ];
+ const x=summarizeChannels(rows,{at,block});
+ assert.deepEqual(x.counts,{incoming:3,discarded:1,open:1});
+ assert.equal(x.completedHistory.paid,2);
+ assert.equal(x.completedHistory.count,1);
+});

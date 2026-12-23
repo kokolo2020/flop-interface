@@ -1,6 +1,7 @@
 // Add up to five public Testnet SS58 miner addresses here; no credentials.
 export const PEER_MINERS = ['5Dc1VxW6Aerd9zcF8MDgcgJCpvddGnhCbQuU3MqyEJWKxKaj','5EFKN6XB4BUsfENmzwjkRmUfk1czHWv8eizUaxxM7wKZcFjC','5EC1T7kDZUnDGTLwFJ1AwUHnZmFM6HEY4yTsGusD8n8NLrAW','5G6pRiArw2tAAWdBgH5GD7oigqYD8jXKgvrPDJhYDF6toei9','5CA1bPh2HBHs81kcv2k38SgVES6FBtdnCwQAa6PshRVSuVLV'];
-export const CANADA_MINER = {address:'5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb', since:Date.parse('2026-12-18T10:15:50+07:00')};
+// Fixed reporting epoch, not a rolling daily reset. On-chain history is untouched.
+export const TRACKED_MINER = {address:'5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb', since:Date.parse('2026-12-23T00:00:00+07:00')};
 export const openedSince = (rows,since) => since===null ? rows : rows.filter(r=>Number.isSafeInteger(r.openedAt)&&r.openedAt>=since);
 export const HOUR = 3600000;
 export const dayStart = at => Math.floor((at + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 7 * HOUR;
@@ -75,7 +76,11 @@ export function summarizeChannels(rows, anchor) {
   const completedHistory = lifetimePaid===null?null:{
     count:lifetimePaid.length,paid:gross(lifetimePaid),lowest:payout(lowest),highest:payout(highest)
   };
-  return {buckets,windows,completedHistory,pairs:jobFlow(rows,anchor).slice(0,30)};
+  const flow=jobFlow(rows,anchor);
+  const counts={incoming:new Set(opened.map(r=>r.channelId)).size,
+    discarded:flow.filter(r=>r.state==='Discarded').length,
+    open:flow.filter(r=>r.state==='Incoming'||r.state==='Needs attention').length};
+  return {buckets,windows,completedHistory,counts,pairs:flow.slice(0,30)};
 }
 
 // The cohort is opened channels, not model turns. An unfinished or

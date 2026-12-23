@@ -29,6 +29,8 @@ Deploy (or trigger a new deploy after saving the variables) and open the project
 
 ## Data notes
 
+- For the tracked miner wallet, the fixed reporting start is December 23, 2026 at midnight Bangkok time (December 22 at 17:00 UTC). Job totals count finalized channels opened from that cutoff, and show gross settlements and refunds for those channels. Transaction fees use transaction time, and rolling voucher changes are clipped to the start. Current chain balances, vouchers, and historical chain records are never reset.
+
 - Incoming means an on-chain open channel, not a request that never reached the chain. Open age does not prove a job is stuck.
 - Average settlement time starts at on-chain open and ends at finalized settlement. Unsettled jobs are excluded.
 - Voucher windows show net on-chain balance change, not confirmed mainnet entitlement. Gross settlement payments are not profit.
