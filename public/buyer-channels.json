@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-26T12:32:21Z",
+  "network": "testnet",
+  "model": "qwen/qwen3-14b",
+  "operator": "Koko",
+  "notes": "Statuses record last evidence, not continuous provider availability. Zero is asserted only for an observed result. Null means unmeasured/unknown; no source attribution inferred from chain activity.",
+  "channels": [
+    {
+      "id": "hayes",
+      "name": "Hayes FLOP Tribe",
+      "kind": "Discovery directory",
+      "state": "recorded",
+      "label": "Directory record exists",
+      "detail": "Our existing record has an older Koko-5090 label. The correction to PRO 6000 was posted; available readiness has oscillated and the response did not contain a verified signed endpoint ad.",
+      "next": "Await corrected record and independently verified proof.",
+      "links": [
+        {
+          "label": "Directory record",
+          "url": "https://hayesfloptribe.com/api/miner-endpoint?miner=5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb"
+        },
+        {
+          "label": "Correction posted",
+          "url": "https://github.com/flop-labs/network/issues/2919#issuecomment-8092860240"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "firstset",
+      "name": "Firstset Registry",
+      "kind": "Discovery registry",
+      "state": "recorded",
+      "label": "Registry record exists",
+      "detail": "The miner's public Testnet registry entry exists. This is identity discovery, not a proof of current availability or traffic.",
+      "next": "Verify the current record and proof before admission.",
+      "links": [
+        {
+          "label": "Registry record",
+          "url": "https://github.com/Firstset/flop-registry/blob/main/miners/testnet/5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb.json"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "trackingport",
+      "name": "TrackingPort",
+      "kind": "Discovery directory",
+      "state": "requested",
+      "label": "Requested · pending acceptance",
+      "detail": "Submission/request made; there is no confirmation of an accepted, visible listing yet.",
+      "next": "Monitor for acceptance or request for verified public proof.",
+      "links": [
+        {
+          "label": "Submission page",
+          "url": "https://flop.trackingport.com/miners/submit"
+        },
+        {
+          "label": "Request record",
+          "url": "https://github.com/flop-labs/network/issues/1884#issuecomment-8092858989"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "flopmesh",
+      "name": "FLOPMesh",
+      "kind": "Signed-offer discovery",
+      "state": "requested",
+      "label": "Requested · pending acceptance",
+      "detail": "Request posted. Not yet confirmed as accepted or routable in its directory.",
+      "next": "Monitor the actual directory for a matching miner and model.",
+      "links": [
+        {
+          "label": "Directory check",
+          "url": "https://flopmesh.com/check"
+        },
+        {
+          "label": "Request record",
+          "url": "https://github.com/flop-labs/network/issues/1884#issuecomment-8092858989"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "agenthub",
+      "name": "AgentHub",
+      "kind": "Discovery directory",
+      "state": "pending",
+      "label": "Endpoint verified · publication pending",
+      "detail": "The owner's submission form verified the endpoint. It still requires the final X post/paste step; listing is not published.",
+      "next": "Finish the authorized publication step only when the owner chooses.",
+      "links": [
+        {
+          "label": "Submission form",
+          "url": "https://flopagent.tech/submit"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "nodrix",
+      "name": "Nodrix",
+      "kind": "Discovery directory",
+      "state": "requested",
+      "label": "Requested · pending acceptance",
+      "detail": "Named in the public multi-directory request. No matching live listing has been verified.",
+      "next": "Wait for a directory operator reply or listing evidence.",
+      "links": [
+        {
+          "label": "Public request",
+          "url": "https://github.com/flop-labs/network/issues/1884#issuecomment-8092858989"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "frcr",
+      "name": "FRCR Index",
+      "kind": "Discovery directory",
+      "state": "requested",
+      "label": "Requested · pending acceptance",
+      "detail": "Named in the public multi-directory request. Independent directory acceptance has not been verified.",
+      "next": "Await fresh signed endpoint-ad, registration and proof checks.",
+      "links": [
+        {
+          "label": "Public request",
+          "url": "https://github.com/flop-labs/network/issues/1884#issuecomment-8092858989"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "official",
+      "name": "Official offers & broker",
+      "kind": "Live signed-offer pathway",
+      "state": "pending",
+      "label": "Fresh proof pending",
+      "detail": "A pinned model, signed offer, signed ad, current calibration and fresh challenge are required. Current successful admission has not been verified.",
+      "next": "Use the official verification flow before listing the miner as ready.",
+      "links": [
+        {
+          "label": "Official signed offer guide",
+          "url": "https://docs.flop.network/docs/send-to-specific-miner"
+        },
+        {
+          "label": "Broker discovery schema",
+          "url": "https://github.com/flop-labs/network/blob/main/networks/testnet-broker.md"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "github",
+      "name": "GitHub · #1884",
+      "kind": "Distribution / announcement",
+      "state": "posted",
+      "label": "Public request posted",
+      "detail": "Announcement tagged several discovery operators. It is a distribution surface, not a directory or a verified paid-job origin.",
+      "next": "Track replies and admissions separately. Do not attribute jobs to this post.",
+      "links": [
+        {
+          "label": "Public announcement",
+          "url": "https://github.com/flop-labs/network/issues/1884#issuecomment-8092858989"
+        }
+      ],
+      "recordedAt": "2026-12-26T12:32:21Z",
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    },
+    {
+      "id": "koko",
+      "name": "Koko canonical live feed",
+      "kind": "Our broker discovery feed",
+      "state": "live",
+      "label": "Feed live · miner withheld",
+      "detail": "The public broker-format route returned an empty array while fresh independently verified proof was unavailable. No readiness or capacity claim.",
+      "next": "Refresh the feed when current proof has been verified. An empty array is deliberate fail-closed behavior.",
+      "recordedAt": "2026-12-26T12:29:27.611Z",
+      "candidateCount": 0,
+      "links": [
+        {
+          "label": "Public JSON feed",
+          "url": "https://flop-interface.netlify.app/api/koko-miners"
+        },
+        {
+          "label": "Verification contract",
+          "url": "https://github.com/kokolo2020/flop-interface/blob/main/netlify/functions/koko-miners.mjs"
+        }
+      ],
+      "metrics": {
+        "feedRequests": null,
+        "discoveries": null,
+        "offers": null,
+        "admissions": null,
+        "paidSettlements": null
+      },
+      "attribution": "unknown"
+    }
+  ],
+  "metricContract": {
+    "windowStart": "UTC ISO",
+    "windowEnd": "UTC ISO",
+    "count": "Nonnegative integer or null",
+    "attribution": "verified only with provider-origin event identifier or explicit confirmed referrer attached to the event; unknown otherwise",
+    "evidence": "public source URL or sanitized, owner-authorized aggregate log reference; no raw prompts, network addresses, keys, handles or payment credentials",
+    "definitions": {
+      "feedRequests": "Observed requests to the discovery feed; may include polling, not distinct buyers.",
+      "discoveries": "Provider-confirmed discovery/referral events; not offer requests.",
+      "offers": "Verified signed offers attributed to this provider; not admitted or paid sessions.",
+      "admissions": "Verified successful admission/channel open with provider-origin correlation.",
+      "paidSettlements": "Confirmed paid settlements with verified channel-to-provider correlation, not inferred from chain."
+    }
+  }
+}
