@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-26T12:32:21Z",
+  "asOf": "2026-12-26T12:38:00.013Z",
   "network": "testnet",
   "model": "qwen/qwen3-14b",
   "operator": "Koko",
@@ -191,9 +191,9 @@
       "name": "Official offers & broker",
       "kind": "Live signed-offer pathway",
       "state": "pending",
-      "label": "Fresh proof pending",
-      "detail": "A pinned model, signed offer, signed ad, current calibration and fresh challenge are required. Current successful admission has not been verified.",
-      "next": "Use the official verification flow before listing the miner as ready.",
+      "label": "Historical proof verified · refresh pending",
+      "detail": "On 26 Dec at 19:24 ICT, the operator verified a fresh ready proof (19:24:01), published a signed endpoint ad (19:24:56) to the official mailbox and reported 96 signed standing offers for that run. These are historical verification/offer records, not fresh readiness or buyer admissions.",
+      "next": "Renew the official SDK challenge and current signed offer/calibration before publishing a live candidate; no restart or miner change is triggered here.",
       "links": [
         {
           "label": "Official signed offer guide",
@@ -204,7 +204,7 @@
           "url": "https://github.com/flop-labs/network/blob/main/networks/testnet-broker.md"
         }
       ],
-      "recordedAt": "2026-12-26T12:32:21Z",
+      "recordedAt": "2026-12-26T12:24:56.000Z",
       "metrics": {
         "feedRequests": null,
         "discoveries": null,
@@ -281,5 +281,24 @@
       "admissions": "Verified successful admission/channel open with provider-origin correlation.",
       "paidSettlements": "Confirmed paid settlements with verified channel-to-provider correlation, not inferred from chain."
     }
+  },
+  "settlement": {
+    "source": "Existing FLOP Interface /api/miner-directory (provider-indexed aggregate)",
+    "sourceUrl": "https://flop-interface.netlify.app/api/miner-directory",
+    "sourceAt": "2026-12-26T12:38:00.013Z",
+    "statsThroughBlock": 2016121,
+    "windowHours": 6,
+    "miner": {
+      "address": "5GCFVPcdhZEnwikDG43idau8tE8zDZUz7RD61Re6AqWUPczb",
+      "settled": 72,
+      "timedOut": 39
+    },
+    "benchmark": {
+      "name": "tm-edge-58",
+      "settled": 873,
+      "timedOut": 30
+    },
+    "finalizedComputeUrl": "https://flop-interface.netlify.app/race.html",
+    "notes": "Conversion counts settled/(settled+timed out), excludes still-open channels. Provider-indexed outcomes, not payment amounts or source attribution. Race reports finalized Gₙ/h from its own matched chain-sampling interval."
   }
 }

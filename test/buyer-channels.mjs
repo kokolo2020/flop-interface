@@ -18,3 +18,13 @@ test('read-only mobile UI links back into dashboard and compiles',async()=>{
  assert.doesNotMatch(script,/setInterval|method:\s*['"]POST/);
  for(const path of ['worker.mjs','public/miners.html','public/race.html','server.mjs']) assert.match(await read(path),/buyer-channels\.html/);
 });
+
+test('matched settlement metrics use verified snapshot and remain separate from attribution',async()=>{
+ const d=JSON.parse(await read('public/buyer-channels.json'));const s=d.settlement;
+ assert.equal(s.windowHours,6);assert.equal(s.statsThroughBlock,2016121);
+ assert.deepEqual([s.miner.settled,s.miner.timedOut,s.benchmark.settled,s.benchmark.timedOut],[72,39,873,30]);
+ assert.equal((100*s.miner.settled/(s.miner.settled+s.miner.timedOut)).toFixed(1),'64.9');
+ assert.equal((100*s.benchmark.settled/(s.benchmark.settled+s.benchmark.timedOut)).toFixed(1),'96.7');
+ assert.ok(d.channels.every(r=>Object.values(r.metrics).every(v=>v===null)));
+ const h=await read('public/buyer-channels.html');assert.match(h,/Settlement conversion/);assert.match(h,/Live finalized Gₙ\/h/);assert.match(h,/\/api\/miner-directory/);assert.match(h,/Historical snapshot/);
+});
